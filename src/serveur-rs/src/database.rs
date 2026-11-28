@@ -3,6 +3,7 @@ use sha2::Digest;
 
 const DB_PATH: &str = "assets/server.db";
 
+#[derive(Debug)]
 pub struct Database {
     connection: rusqlite::Connection
 }
@@ -38,6 +39,17 @@ impl Database {
         statement.exists(params![username]).expect("Error verifying if user exists")
     }
     
+    pub fn check_user_ok(&self, name: &str, passwd: &[u8]) -> bool {
+        if !self.user_exists(name) {
+            return false
+        }
+        if  !self.password_matches(name, passwd) {
+            return false
+        }
+        
+        true
+    }
+    
     ///Hashes once
     pub fn password_matches(&self, username: &str, passwd: &[u8]) -> bool {
         let mut statement = self.connection.prepare("SELECT passwd FROM users WHERE username = ?1").expect("Db stmt err");
@@ -46,5 +58,14 @@ impl Database {
         let real_passwd: String = statement.query_one([username], |row| row.get(0)).expect("Error getting passwd from db");
         
         double_hashed_passwd == real_passwd.as_str()
+    }
+    
+    pub fn get_id(&self, username: &str) -> Option<u32> {
+        let mut statement = self.connection.prepare("SELECT id FROM users WHERE username = ?1").expect("Db stmt err");
+        let maybe_id: Result<u32, rusqlite::Error> = statement.query_one([username], |row| row.get(0));
+        match maybe_id {
+            Ok(id) => Some(id),
+            Err(_) => None
+        }
     }
 }

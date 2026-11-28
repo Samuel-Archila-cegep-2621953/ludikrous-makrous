@@ -96,13 +96,6 @@ async fn main() {
             ticker.tick().await;
 
             let mut collected_player_states = {
-                //for dropping lock
-                /*
-                loop_state_world
-                    .read()
-                    .expect("POISOM!")
-                    .get_player_states()
-                */
                 fast_loop_players_handle.get_player_states()
             };
 

@@ -1,8 +1,10 @@
-use crate::utils::*;
+use crate::{database::Database, utils::*};
 use dashmap::DashMap;
 use serde::Serialize;
 use bytes::Bytes;
 use crate::packet_types::from_server;
+use crate::utils::*;
+use rand::random_range;
 
 #[derive(Copy, Clone, Debug, Serialize, PartialEq, Eq, Hash)]
 pub struct Id(pub u32);
@@ -57,6 +59,72 @@ impl AbstractPlayer {
             rotation: 0.0,
             display_name,
             recv_update_obstacles: false,
+        }
+    }
+}
+
+impl AbstractPlayerStates {
+    const MAX_ID_ALLOCATION_ATTEMPTS: u8 = 128;
+    pub fn database_id_allocator(&self, name: &str, passwd: &[u8], check_existance: bool) -> Option<Id> {
+        let db = Database::open();
+        
+        if check_existance && !db.check_user_ok(name, passwd) {
+            return None;
+        }
+        
+        if let Some(id) = db.get_id(name) {
+            Some(Id(id))
+        } else {
+            None
+        }
+        
+    }
+    
+    pub fn sequential_id_allocator(&self, name: &str, passwd: &[u8], check_existance: bool) -> Option<Id> {
+        let db = Database::open();
+        
+        if check_existance && !db.check_user_ok(name, passwd) {
+            return None;
+        }
+        
+        let len = self.len();
+        
+        if len == u32::MAX as usize {
+            return None;
+        }
+        
+        let new_id = len as u32 + 1;
+        
+        Some(Id(new_id))
+    }
+    
+    pub fn randomized_id_allocator(&self, name: &str, passwd: &[u8], check_existance: bool) -> Option<Id> {
+        let db = Database::open();
+        
+        if check_existance && !db.check_user_ok(name, passwd) {
+            return None;
+        }
+        
+        for _ in 0..Self::MAX_ID_ALLOCATION_ATTEMPTS {
+            let candidate = random_range(1..=u32::MAX);
+            if self.id_already_exists(Id(candidate)) {
+                continue;
+            }
+            return Some(Id(candidate))
+        }
+        None
+    }
+    
+    fn id_already_exists(&self, id: Id) -> bool {
+        self.players.contains_key(&id)
+    }
+    
+    pub fn allocate_id(&self, allocation_level: u8, name: &str, passwd: &[u8], check_existance: bool) -> Option<Id> {
+        match allocation_level {
+            0 => self.sequential_id_allocator(name, passwd, check_existance),
+            1 => self.randomized_id_allocator(name, passwd, check_existance),
+            2 => self.database_id_allocator(name, passwd, check_existance),
+            _ => self.sequential_id_allocator(name, passwd, check_existance),
         }
     }
 }
