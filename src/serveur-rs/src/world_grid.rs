@@ -23,7 +23,7 @@ impl TilePosition {
 
 pub trait WorldGrid {
     const MAX_GEN_ATTEMPTS: u8 = 48;
-    const DIFFICULTY_LEVEL: u8 = 3;
+    const DIFFICULTY_LEVEL: u8 = 4;
     fn new_empty(x: u8, y: u8) -> Self;
     fn is_free(&self, pos: TilePosition) -> bool;
     fn len_x(&self) -> usize;

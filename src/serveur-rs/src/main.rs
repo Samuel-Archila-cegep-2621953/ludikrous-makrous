@@ -44,7 +44,7 @@ use crate::{
     world_grid::{WorldGrid, vec_grid::VecGrid},
 };
 
-const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(3);
+const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(1);
 
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     println!("init lazy;ock");
@@ -97,7 +97,7 @@ async fn main() {
     let obstacles_loop_new_queue = Arc::clone(&obstacles_queue);
 
     tokio::spawn(async move {
-        let mut ticker = interval(Duration::from_millis(50));
+        let mut ticker = interval(Duration::from_millis(10));
 
         loop {
             ticker.tick().await;
@@ -113,6 +113,7 @@ async fn main() {
                 //*/
                 //fast_loop_obstacles_queue_handle.len() > 0
             };
+            //println!("NOT BLOCKED 0");
             //let new_obstacles = loop_state_world.flush_new_obstacles_queue();
             //let mut new_obstacles = loop_state_world.write().await.queue_new_obstacles.clone();
             let mut new_obstacles: Vec<bytes::Bytes> = {
@@ -122,6 +123,7 @@ async fn main() {
                         .expect("Tried flushing queue")
                         .flush_new_obstacles_queue()
                 } else {
+                    //println!("NO OBSTACLE FLUSHING NO GEN +++++++");
                     Vec::new()
                 }
             };
@@ -132,10 +134,10 @@ async fn main() {
             //println!("{:?}", collected_states_as_bytes);
 
             if !collected_states_as_bytes.is_empty() && collected_states_as_bytes.len() > 2 {
-                println!("SENT");
+                //println!("SENT");
                 _ = fast_loop_tx_handle.send(collected_states_as_bytes);
             } else {
-                println!("EMPTY COLLECTION")
+                //println!("EMPTY COLLECTION")
             }
         }
     });
@@ -149,7 +151,7 @@ async fn main() {
             ticker.tick().await;
             let now = {
                 obstacles_loop_world
-                    .write()
+                    .read()
                     .expect("Failed getting time in obstacles")
                     .get_now()
             };
@@ -220,7 +222,7 @@ pub async fn handle_connections2(
     state: Arc<AbstractPlayerStates>,
     tx: tokio::sync::broadcast::Sender<bytes::Bytes>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    println!("NEW START!!!!!!!!!!!!!!!!!!!!!!!!!!");
+    //println!("NEW START!!!!!!!!!!!!!!!!!!!!!!!!!!");
     let sender = tx;
 
     let mut receiver = sender.subscribe();
@@ -268,10 +270,10 @@ pub async fn handle_connections2(
                             //let player_mut = player.value_mut();
                             player.update_everything(player_update);
                         }
-                        println!("NOT BLOCKED 1");
+                        //println!("NOT BLOCKED 1");
                         send_updates(&mut stream, &mut receiver).await;
                         
-                        println!("NOT BLOCKED 0");
+                        //println!("NOT BLOCKED 0");
                         //return Ok(());
                     }
                     FromClientPacketTypes::Login => {
@@ -363,13 +365,14 @@ pub async fn handle_connections2(
     }
     
     async fn send_updates(stream: &mut TcpStream, rx: &mut broadcast::Receiver<bytes::Bytes>) {
-        println!("NOT BLOCKED 3");
-        println!("LEN {}", rx.len());
+        //println!("NOT BLOCKED 3");
+        //println!("LEN {}", rx.len());
+        let mut rx = rx.resubscribe();
         let try_updates = rx.recv().await;
-        println!("NOT BLOCKED 2");
+        //println!("NOT BLOCKED 2");
         
         if let Ok(mut updates) = try_updates && updates.len() > 0 {
-            println!("updates {:?}", updates);
+            //println!("updates {:?}", updates);
             _ = stream.write_all_buf(&mut updates).await;
             _ = stream.flush().await;
         } else {
