@@ -6,6 +6,8 @@ use bytes::*;
 
 pub mod gib;
 pub use gib::*;
+pub mod percentage;
+pub use percentage::*;
 
 pub const DEFAULT_BINCODE_CFG: bincode_next::config::Configuration<
     bincode_next::config::BigEndian,
