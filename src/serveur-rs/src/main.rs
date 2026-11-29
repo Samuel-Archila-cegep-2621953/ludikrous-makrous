@@ -129,6 +129,7 @@ async fn main() {
             collected_player_states.append(&mut new_obstacles);
 
             let collected_states_as_bytes = build_grand_packet(collected_player_states);
+            println!("{:?}", collected_states_as_bytes);
 
             if !collected_states_as_bytes.is_empty() {
                 _ = fast_loop_tx_handle.send(collected_states_as_bytes);
@@ -219,12 +220,8 @@ pub async fn handle_connections2(
 
     let mut receiver = sender.subscribe();
 
-    let mut ping_buf = [0u8; 4];
-
-    loop {
+    //loop {
         let mut buf = [0u8; 256];
-
-        //let _ = stream.read_exact(&mut ping_buf).await;
 
         match stream.read(&mut buf).await {
             Ok(read) => {
@@ -235,11 +232,41 @@ pub async fn handle_connections2(
                 }
 
                 match FromClientPacketTypes::from(buf[0]) {
-                    FromClientPacketTypes::PlayerUpdate => {}
+                    FromClientPacketTypes::PlayerUpdate => {
+                        println!("Player update received");
+                        let mut update_buf = [0u8; from_client::PlayerUpdate::SIZE as usize];
+                        update_buf.copy_from_slice(&buf[..from_client::PlayerUpdate::SIZE as usize]);
+                        
+                        let (player_update, _): (from_client::PlayerUpdate, usize) = 
+                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG)?;
+                        
+                        let try_id = state.id_map.get(&player_update.crypto_key);
+                        if let None = try_id {
+                            println!("Received invalid crypto key");
+                            disconnect_user(&mut stream).await;
+                            return Ok(());
+                        }
+                        
+                        let id_ref = try_id.unwrap();
+                        
+                        let try_player = state.players.get_mut(&*id_ref);
+                        if let None = try_player {
+                            println!("Crypto key matched up to invalid Id.");
+                            disconnect_user(&mut stream).await;
+                            return Ok(());
+                        }
+                    
+                        let mut player = try_player.unwrap();
+                        //let player_mut = player.value_mut();
+                        player.update_all(player_update);
+                        send_updates(&mut stream, &mut receiver).await;
+                        return Ok(());
+                    }
                     FromClientPacketTypes::Login => {
                         // Login
                         let mut login_buf = [0u8; from_client::Login::SIZE as usize];
                         login_buf.copy_from_slice(&buf[..from_client::Login::SIZE as usize]);
+                        
                         let (attempt, _): (from_client::Login, usize) =
                             decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG)?;
 
@@ -260,28 +287,41 @@ pub async fn handle_connections2(
                             state.id_map.insert(key, id);
                             
                             login_success(&mut stream, id, key).await;
+                            return Ok(());
                         } else {
                             println!("Rejected");
                             login_failure(&mut stream).await;
+                            return Ok(());
                         }
                         //state.allocate_id(CONFIG.id_allocator_level, name, passwd, check_existance)
                     }
                     FromClientPacketTypes::AccountCreation => {}
-                    FromClientPacketTypes::Logout => {login_failure(&mut stream).await;}
+                    FromClientPacketTypes::Logout => {
+                        login_failure(&mut stream).await;
+                        return Ok(());
+                    }
                 }
             }
             Err(_) => {
                 login_failure(&mut stream).await;
-                break;
+                return Ok(());
+                //break;
             }
-        }
+            //}
+    }
+    
+    async fn close(stream: &mut TcpStream) {
+        _ = stream.shutdown().await;
     }
     
     async fn login_failure(stream: &mut TcpStream) {
         println!("Sending logout packet");
-        let logout_packet = [0, 1, FromServerPacketTypes::LoginFailure as u8];
+        let hdr = ONE_PACKET_IN_GRAND_PACKET_HEADER;
+        let mut logout_packet = [0, 1, FromServerPacketTypes::LoginFailure as u8];
+        logout_packet[..2].copy_from_slice(&hdr);
+        
         _ = stream.write(&logout_packet).await;
-        _ = stream.shutdown().await;
+        close(stream).await;
     }
     
     async fn login_success(stream: &mut TcpStream, id: Id, key: [u8; 32]) {
@@ -292,55 +332,53 @@ pub async fn handle_connections2(
         println!("pkt {:?}", packet);
         
         _ = stream.write_all_buf(&mut packet).await;
+        //close(stream).await;
+        close(stream).await;
+    }
+    
+    async fn disconnect_user(stream: &mut TcpStream) {
+        println!("Logging out user");
+        let hdr = ONE_PACKET_IN_GRAND_PACKET_HEADER;
+        let mut disconnect_packet = [0, 1, FromServerPacketTypes::Disconnect as u8];
+        disconnect_packet[..2].copy_from_slice(&hdr);
+        _ = "!B";
         
+        _ = stream.write(&disconnect_packet).await;
+        close(stream).await;
+    }
+    
+    async fn send_updates(stream: &mut TcpStream, rx: &mut broadcast::Receiver<bytes::Bytes>) {
+        if let Ok(mut updates) = rx.recv().await && updates.len() > 0 {
+            println!("updates {:?}", updates);
+            _ = stream.write_all_buf(&mut updates).await;
+        }
+        close(stream).await;
+    }
+    
+    async fn answer_ping_request(stream: &mut TcpStream, buf: &[u8]) {
+        let mut ping_buf = [0u8; 4];
+    
+        ping_buf.copy_from_slice(&buf[..4]);
+    
+        match str::from_utf8(&ping_buf) {
+            Ok(ping_msg) => {
+                if ping_msg != "ping" {
+                    println!("killed");
+                    return;
+                }
+            }
+            Err(_) => return,
+        }
+    
+        let json_ping_answer = CONFIG.json_ping_answer();
+        let _ = stream.write_all(json_ping_answer.as_bytes()).await.unwrap();
+        let _ = stream.flush().await;
+        close(stream).await;
     }
     //answer
     let ticker = interval(Duration::from_millis(50));
-
-    /*
-    loop {
-        let mut header_buf = [0u8];
-
-        let _ = stream.read_exact(&mut header_buf).await;
-
-        println!("{:?}", header_buf);
-        //match header_buf[0] {}
-
-        let try_updates = receiver.recv().await;
-        match try_updates {
-            Ok(mut updates) => _ = stream.write_buf(&mut updates).await,
-            Err(_) => {
-                eprintln!("Failure");
-                continue;
-            }
-        }
-        //println!("recv {:?}", receiver.recv().await);
-
-        //stream.en
-    }
-     */
     Ok(())
 }
 
-async fn answer_ping_request(stream: &mut TcpStream, buf: &[u8]) {
-    let mut ping_buf = [0u8; 4];
-
-    ping_buf.copy_from_slice(&buf[..4]);
-
-    match str::from_utf8(&ping_buf) {
-        Ok(ping_msg) => {
-            if ping_msg != "ping" {
-                println!("killed");
-                return;
-            }
-        }
-        Err(_) => return,
-    }
-
-    let json_ping_answer = CONFIG.json_ping_answer();
-    let _ = stream.write_all(json_ping_answer.as_bytes()).await.unwrap();
-    let _ = stream.flush().await;
-    _ = stream.shutdown().await;
-}
 
 

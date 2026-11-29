@@ -36,6 +36,7 @@ pub struct LoginSuccess {
 }
 
 impl LoginSuccess {
+    #[inline]
     pub fn new(id: Id, key: [u8; 32]) -> Self {
         Self {
             ty: FromServerPacketTypes::LoginSuccess as u8,
@@ -44,10 +45,12 @@ impl LoginSuccess {
         }
     }
     
+    #[inline]
     fn encode(self) -> Vec<u8> {
         encode_to_vec(self, DEFAULT_BINCODE_CFG).expect("Failed to encode LoginSuccess")
     }
     
+    #[inline]
     pub fn to_packet(self) -> Bytes {
         let mut size_header = encode_to_vec(1u16, DEFAULT_BINCODE_CFG).expect("Failed to encode 32 😭");
         println!("hdr {:?}", size_header);
@@ -56,15 +59,6 @@ impl LoginSuccess {
         size_header.append(&mut encoded);
         println!("FIN {:?}", size_header);
         Bytes::from(size_header)
-    }
-    
-    pub fn to_packet_manual(self) -> [u8; 39] {
-        [
-            0, 1, 
-            FromServerPacketTypes::LoginSuccess as u8,
-            0, 0, 0, 1,
-            84, 104, 105, 115, 32, 105, 115, 32, 102, 105, 108, 108, 101, 114, 32, 109, 101, 115, 115, 97, 103, 101, 32, 98, 101, 99, 97, 117, 115, 101, 32, 116
-        ]
     }
 }
 
@@ -101,8 +95,10 @@ impl From<AbstractPlayer> for PlayerUpdate {
 }
 
 impl PlayerUpdate {
+    #[inline]
     pub fn encode(self) -> Bytes {
         let vec = encode_to_vec(self,  DEFAULT_BINCODE_CFG).expect("Failed encoding from_server::PlayerUpdate");
+        //println!("Player update: {:?}", vec);
         Bytes::from(vec)
     }
     

@@ -2,7 +2,7 @@ use crate::{database::Database, utils::*};
 use dashmap::DashMap;
 use serde::Serialize;
 use bytes::Bytes;
-use crate::packet_types::from_server;
+use crate::packet_types::{from_client, from_server};
 use crate::utils::*;
 use rand::random_range;
 
@@ -49,7 +49,7 @@ impl AbstractPlayerStates {
 
 #[derive(Debug, Serialize, Clone, Copy)]
 pub struct AbstractPlayer {
-    pub life: u8,
+    //pub life: u8,
     pub id: Id,
     pub position: FalseVec3,
     pub health: u8,
@@ -62,7 +62,7 @@ pub struct AbstractPlayer {
 impl AbstractPlayer {
     pub fn new(id: Id, display_name: [u8; 16]) -> Self {
         Self {
-            life: 255,
+            //life: 255,
             id: id,
             position: FalseVec3(0, 0, 0),
             health: 255,
@@ -71,6 +71,36 @@ impl AbstractPlayer {
             display_name,
             recv_update_obstacles: false,
         }
+    }
+    
+    #[inline]
+    pub fn update_position(&mut self, new: FalseVec3) {
+        self.position.0 = new.0;
+        self.position.1 = new.1;
+        self.position.2 = new.2;
+    }
+    
+    #[inline]
+    pub fn update_health(&mut self, new_health: u8) {
+        self.health = new_health;
+    }
+    
+    #[inline]
+    pub fn update_animation(&mut self, new_anim: u8) {
+        self.animation = new_anim;
+    }
+    
+    #[inline]
+    pub fn update_rotation(&mut self, new_rotation: f32) {
+        self.rotation = new_rotation;
+    }
+    
+    #[inline]
+    pub fn update_all(&mut self, update: from_client::PlayerUpdate) {
+        self.update_position(update.position_as_false_vec3());
+        self.update_rotation(update.rotation);
+        self.update_animation(update.animation);
+        self.update_health(update.health);
     }
 }
 

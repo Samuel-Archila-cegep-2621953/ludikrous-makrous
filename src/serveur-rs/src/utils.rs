@@ -17,6 +17,9 @@ pub const DEFAULT_BINCODE_CFG: bincode_next::config::Configuration<
     .with_fixed_int_encoding()
     .with_bit_packing();
 
+pub const LE_ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = 1u16.to_le_bytes();
+pub const BE_ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = 1u16.to_be_bytes();
+pub const ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = BE_ONE_PACKET_IN_GRAND_PACKET_HEADER;
 
 #[derive(Debug, Serialize, PartialEq, PartialOrd, Clone, Copy)]
 pub struct Vec2(pub f32, pub f32);
@@ -50,6 +53,7 @@ pub fn is_ip_valid(candidate: &str) -> bool {
 }
 
 pub fn build_grand_packet(b: Vec<Bytes>) -> Bytes {
+    let hdr = ONE_PACKET_IN_GRAND_PACKET_HEADER;
     let mut buf = BytesMut::with_capacity(64);
     buf.put_u16(b.len() as u16); // header for number of packets
     

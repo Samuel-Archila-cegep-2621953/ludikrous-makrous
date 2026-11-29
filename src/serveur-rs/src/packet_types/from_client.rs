@@ -1,22 +1,27 @@
 use serde::Deserialize;
 use bincode_next::{BitPacked, Decode, Encode, StaticSize};
-use crate::utils::DEFAULT_BINCODE_CFG;
+use crate::utils::{DEFAULT_BINCODE_CFG, FalseVec3};
 
 #[derive(Debug, Deserialize, Decode, StaticSize)]
 pub struct PlayerUpdate {
-    //ty: u8,
-    name: [u8; 32],
-    x: f32,
-    y: f32,
-    z: f32,
-    health: u8,
-    animation: u8,
-    rotation: f32
+    ty: u8,
+    pub crypto_key: [u8; 32],
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub health: u8,
+    pub animation: u8,
+    pub rotation: f32
 }
 
 impl PlayerUpdate {
-    pub const fn len(&self) -> usize {
-        Self::PACKED_MAX_SIZE
+    pub const SIZE: u8 = 23;
+}
+
+impl PlayerUpdate {
+    #[inline]
+    pub fn position_as_false_vec3(&self) -> FalseVec3 {
+        FalseVec3(self.x, self.y, self.z)
     }
 }
 
