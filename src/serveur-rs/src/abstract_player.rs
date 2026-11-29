@@ -96,7 +96,7 @@ impl AbstractPlayer {
     }
     
     #[inline]
-    pub fn update_all(&mut self, update: from_client::PlayerUpdate) {
+    pub fn update_everything(&mut self, update: from_client::PlayerUpdate) {
         self.update_position(update.position_as_false_vec3());
         self.update_rotation(update.rotation);
         self.update_animation(update.animation);

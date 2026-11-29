@@ -15,7 +15,7 @@ pub struct PlayerUpdate {
 }
 
 impl PlayerUpdate {
-    pub const SIZE: u8 = 23;
+    pub const SIZE: u8 = 1 + 32 + 4 + 4 + 4 + 1 + 1 + 4;
 }
 
 impl PlayerUpdate {

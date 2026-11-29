@@ -129,10 +129,13 @@ async fn main() {
             collected_player_states.append(&mut new_obstacles);
 
             let collected_states_as_bytes = build_grand_packet(collected_player_states);
-            println!("{:?}", collected_states_as_bytes);
+            //println!("{:?}", collected_states_as_bytes);
 
-            if !collected_states_as_bytes.is_empty() {
+            if !collected_states_as_bytes.is_empty() && collected_states_as_bytes.len() > 2 {
+                println!("SENT");
                 _ = fast_loop_tx_handle.send(collected_states_as_bytes);
+            } else {
+                println!("EMPTY COLLECTION")
             }
         }
     });
@@ -169,11 +172,12 @@ async fn main() {
                 .write()
                 .expect("Poison trying to add obstacles to queue")
             */
-            obstacles_loop_new_queue
-                .write()
-                .expect("Poison trying to add obstacles to queue")
-                .append(new_obstacles);
-
+            {
+                obstacles_loop_new_queue
+                    .write()
+                    .expect("Poison trying to add obstacles to queue")
+                    .append(new_obstacles);
+            }   
             //println!("============================================");
         }
     });
@@ -216,17 +220,18 @@ pub async fn handle_connections2(
     state: Arc<AbstractPlayerStates>,
     tx: tokio::sync::broadcast::Sender<bytes::Bytes>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    println!("NEW START!!!!!!!!!!!!!!!!!!!!!!!!!!");
     let sender = tx;
 
     let mut receiver = sender.subscribe();
 
-    //loop {
-        let mut buf = [0u8; 256];
+    loop {
+        let mut buf = [0u8; 512];
 
         match stream.read(&mut buf).await {
             Ok(read) => {
                 if read == 4 {
-                    println!("here");
+                    println!("Ping request received");
                     answer_ping_request(&mut stream, &buf).await;
                     return Ok(());
                 }
@@ -237,8 +242,10 @@ pub async fn handle_connections2(
                         let mut update_buf = [0u8; from_client::PlayerUpdate::SIZE as usize];
                         update_buf.copy_from_slice(&buf[..from_client::PlayerUpdate::SIZE as usize]);
                         
+                        //println!("Update buffer: {:?}", &buf[..64]);
+                        //println!("Update buffer: {:?}", update_buf);
                         let (player_update, _): (from_client::PlayerUpdate, usize) = 
-                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG)?;
+                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG).expect("FAILED TO DECODE PLAYERUPDATE");
                         
                         let try_id = state.id_map.get(&player_update.crypto_key);
                         if let None = try_id {
@@ -249,18 +256,23 @@ pub async fn handle_connections2(
                         
                         let id_ref = try_id.unwrap();
                         
-                        let try_player = state.players.get_mut(&*id_ref);
-                        if let None = try_player {
-                            println!("Crypto key matched up to invalid Id.");
-                            disconnect_user(&mut stream).await;
-                            return Ok(());
+                        {
+                            let try_player = state.players.get_mut(&*id_ref);
+                            if let None = try_player {
+                                println!("Crypto key matched up to invalid Id.");
+                                disconnect_user(&mut stream).await;
+                                return Ok(());
+                            }
+                        
+                            let mut player = try_player.unwrap();
+                            //let player_mut = player.value_mut();
+                            player.update_everything(player_update);
                         }
-                    
-                        let mut player = try_player.unwrap();
-                        //let player_mut = player.value_mut();
-                        player.update_all(player_update);
+                        println!("NOT BLOCKED 1");
                         send_updates(&mut stream, &mut receiver).await;
-                        return Ok(());
+                        
+                        println!("NOT BLOCKED 0");
+                        //return Ok(());
                     }
                     FromClientPacketTypes::Login => {
                         // Login
@@ -305,9 +317,9 @@ pub async fn handle_connections2(
             Err(_) => {
                 login_failure(&mut stream).await;
                 return Ok(());
-                //break;
+                break;
             }
-            //}
+        }
     }
     
     async fn close(stream: &mut TcpStream) {
@@ -321,6 +333,7 @@ pub async fn handle_connections2(
         logout_packet[..2].copy_from_slice(&hdr);
         
         _ = stream.write(&logout_packet).await;
+        _ = stream.flush().await;
         close(stream).await;
     }
     
@@ -332,6 +345,7 @@ pub async fn handle_connections2(
         println!("pkt {:?}", packet);
         
         _ = stream.write_all_buf(&mut packet).await;
+        _ = stream.flush().await;
         //close(stream).await;
         close(stream).await;
     }
@@ -344,13 +358,22 @@ pub async fn handle_connections2(
         _ = "!B";
         
         _ = stream.write(&disconnect_packet).await;
+        _ = stream.flush().await;
         close(stream).await;
     }
     
     async fn send_updates(stream: &mut TcpStream, rx: &mut broadcast::Receiver<bytes::Bytes>) {
-        if let Ok(mut updates) = rx.recv().await && updates.len() > 0 {
+        println!("NOT BLOCKED 3");
+        println!("LEN {}", rx.len());
+        let try_updates = rx.recv().await;
+        println!("NOT BLOCKED 2");
+        
+        if let Ok(mut updates) = try_updates && updates.len() > 0 {
             println!("updates {:?}", updates);
             _ = stream.write_all_buf(&mut updates).await;
+            _ = stream.flush().await;
+        } else {
+            println!("CLosed because len");
         }
         close(stream).await;
     }
