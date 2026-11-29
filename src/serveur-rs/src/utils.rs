@@ -4,6 +4,9 @@ use serde::Serialize;
 use std::range::Range;
 use bytes::*;
 
+pub mod gib;
+pub use gib::*;
+
 pub const DEFAULT_BINCODE_CFG: bincode_next::config::Configuration<
     bincode_next::config::BigEndian,
     bincode_next::config::Fixint,
@@ -20,6 +23,7 @@ pub const DEFAULT_BINCODE_CFG: bincode_next::config::Configuration<
 pub const LE_ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = 1u16.to_le_bytes();
 pub const BE_ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = 1u16.to_be_bytes();
 pub const ONE_PACKET_IN_GRAND_PACKET_HEADER: [u8; 2] = BE_ONE_PACKET_IN_GRAND_PACKET_HEADER;
+pub const B_TO_GB: f64 = (1024 * 1024 * 1024) as f64;
 
 #[derive(Debug, Serialize, PartialEq, PartialOrd, Clone, Copy)]
 pub struct Vec2(pub f32, pub f32);

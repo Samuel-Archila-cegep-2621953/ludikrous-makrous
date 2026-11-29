@@ -19,11 +19,11 @@ const SINGLE_ARG_PARAMS: &[&str] = &[
 ];
 const DOUBLE_ARG_PARAMS: &[&str] = &["--world-size", "-w"];
 
-pub fn process_args() -> Config {
+pub fn process_args() -> StaticConfig {
     //let argv = args().map(|s| s.as_str()).collect::<Vec<&str>>();
     println!("Processing command line arguments . . .");
     let argv = args().collect::<Vec<String>>();
-    let mut cfg = Config::default();
+    let mut cfg = StaticConfig::default();
     let argv: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
 
     /*

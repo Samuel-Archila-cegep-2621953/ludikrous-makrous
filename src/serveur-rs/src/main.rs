@@ -3,14 +3,15 @@ use core::panic::PanicMessage;
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category::Data;
 use std::{
-    fs::read,
-    net::SocketAddr,
-    sync::{Arc, LazyLock, RwLock},
-    time::{Duration, Instant},
+    fs::read, net::SocketAddr, sync::{Arc, LazyLock, Mutex, OnceLock, RwLock}, thread::{self, Builder, JoinHandle, Thread}, time::{Duration, Instant}
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast}, time::{interval, sleep},
 };
+use color_eyre::{Result};
+use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail};
+
+
 use tokio_tungstenite::accept_async;
 mod abstract_player;
 use abstract_player::*;
@@ -33,9 +34,10 @@ mod args;
 mod config;
 use config::*;
 mod packet_types;
-use config::Config;
+use config::*;
 use packet_types::*;
 mod global_difficulty;
+mod ui;
 
 use sha2::{self, Digest, Sha256};
 
@@ -46,14 +48,15 @@ use crate::{
 
 const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(1);
 
-pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
-    println!("init lazy;ock");
+pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| {
     process_args()
 });
 
 #[tokio::main]
-async fn main() {
+async fn main() -> color_eyre::Result<()> {
     /* */
+    color_eyre::install()?;
+    
     let hashed = &*Sha256::digest(b"\0");
     //let a = hex::encode(hashed);
 
@@ -69,7 +72,7 @@ async fn main() {
     let dummy = crate::packet_types::from_server::PlayerUpdate::init(Id(6), "mich".as_bytes());
     let enc = encode_to_vec(dummy, DEFAULT_BINCODE_CFG).unwrap();
 
-    let addr = CONFIG.addr();
+    let addr = STATIC_CONFIG.addr();
     
     let listener = TcpListener::bind(&addr)
         .await
@@ -78,7 +81,12 @@ async fn main() {
 
     let (tx, _rx) = tokio::sync::broadcast::channel::<bytes::Bytes>(128);
 
-    let abstract_world = AbstractWorld::new(CONFIG.size_x, CONFIG.size_y, CONFIG.max_players, tx);
+    let abstract_world = AbstractWorld::new(
+        STATIC_CONFIG.size_x, 
+        STATIC_CONFIG.size_y, 
+        STATIC_CONFIG.max_players, 
+        tx
+    );
     let players = Arc::new(abstract_world.players);
     let world_grid = Arc::new(RwLock::new(abstract_world.world));
     //let server_time = Arc::new(abstract_world.clock);
@@ -95,6 +103,10 @@ async fn main() {
     let obstacles_loop_world = Arc::clone(&world_grid);
     //let obstacles_loop_clock = Arc::clone(&server_time);
     let obstacles_loop_new_queue = Arc::clone(&obstacles_queue);
+    
+    thread::scope(|s| {
+        
+    });
 
     tokio::spawn(async move {
         let mut ticker = interval(Duration::from_millis(10));
@@ -110,12 +122,8 @@ async fn main() {
                     .expect("Tried getting obstacle queue len")
                     .len()
                     > 0
-                //*/
-                //fast_loop_obstacles_queue_handle.len() > 0
             };
             //println!("NOT BLOCKED 0");
-            //let new_obstacles = loop_state_world.flush_new_obstacles_queue();
-            //let mut new_obstacles = loop_state_world.write().await.queue_new_obstacles.clone();
             let mut new_obstacles: Vec<bytes::Bytes> = {
                 if should_flush {
                     fast_loop_obstacles_queue_handle
@@ -123,7 +131,6 @@ async fn main() {
                         .expect("Tried flushing queue")
                         .flush_new_obstacles_queue()
                 } else {
-                    //println!("NO OBSTACLE FLUSHING NO GEN +++++++");
                     Vec::new()
                 }
             };
@@ -149,12 +156,14 @@ async fn main() {
 
         loop {
             ticker.tick().await;
+            /*
             let now = {
                 obstacles_loop_world
                     .read()
                     .expect("Failed getting time in obstacles")
                     .get_now()
             };
+             */
 
             {
                 obstacles_loop_world
@@ -169,11 +178,6 @@ async fn main() {
                     .generate_obstacles()
             };
 
-            /*
-            obstacles_world
-                .write()
-                .expect("Poison trying to add obstacles to queue")
-            */
             {
                 obstacles_loop_new_queue
                     .write()
@@ -185,43 +189,24 @@ async fn main() {
     });
 
     while let Ok((stream, peer_addr)) = listener.accept().await
-        && players.total_players() < CONFIG.max_players
+        && players.total_players() < STATIC_CONFIG.max_players
     {
         let connection_state = Arc::clone(&players);
-        tokio::spawn(handle_connections2(
+        tokio::spawn(legacy_handle_connections(
             stream,
-            peer_addr,
             connection_state,
             tx.clone(),
         ));
     }
+    Ok(())
 }
 
-async fn handle_connections(
-    stream: TcpStream,
-    addr: SocketAddr,
-    state: Arc<RwLock<AbstractWorld<VecGrid>>>,
-) {
-    let websock_stream = match accept_async(stream).await {
-        Ok(sock) => sock,
-        Err(e) => {
-            eprintln!("WebSocket nono for {}: {}", addr, e);
-            return;
-        }
-    };
-    let mut initial_buf: [u8; 1024] = [0; 1024];
-
-    println!("ADDD {}", addr.to_string());
-
-    let player_id = 9u32;
-}
-
-pub async fn handle_connections2(
+pub async fn legacy_handle_connections(
     mut stream: TcpStream,
-    addr: SocketAddr,
     state: Arc<AbstractPlayerStates>,
     tx: tokio::sync::broadcast::Sender<bytes::Bytes>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    //) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> color_eyre::Result<()> {
     //println!("NEW START!!!!!!!!!!!!!!!!!!!!!!!!!!");
     let sender = tx;
 
@@ -247,7 +232,7 @@ pub async fn handle_connections2(
                         //println!("Update buffer: {:?}", &buf[..64]);
                         //println!("Update buffer: {:?}", update_buf);
                         let (player_update, _): (from_client::PlayerUpdate, usize) = 
-                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG).expect("FAILED TO DECODE PLAYERUPDATE");
+                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG).wrap_err("FAILED TO DECODE PLAYERUPDATE")?;
                         
                         let try_id = state.id_map.get(&player_update.crypto_key);
                         if let None = try_id {
@@ -262,12 +247,12 @@ pub async fn handle_connections2(
                             let try_player = state.players.get_mut(&*id_ref);
                             if let None = try_player {
                                 println!("Crypto key matched up to invalid Id.");
+                                //bail!("Crypto key matched up to invalid Id.");
                                 disconnect_user(&mut stream).await;
                                 return Ok(());
                             }
                         
                             let mut player = try_player.unwrap();
-                            //let player_mut = player.value_mut();
                             player.update_everything(player_update);
                         }
                         //println!("NOT BLOCKED 1");
@@ -282,43 +267,49 @@ pub async fn handle_connections2(
                         login_buf.copy_from_slice(&buf[..from_client::Login::SIZE as usize]);
                         
                         let (attempt, _): (from_client::Login, usize) =
-                            decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG)?;
+                            decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG).wrap_err("Login: ailed calling decode_from_slice.")?;
 
                         let (uname_bytes, passwd) = (attempt.name, attempt.passwd);
-                        let uname = str::from_utf8(&uname_bytes)?.trim_end_matches('\0');
-                        println!("{uname} passwd {:?}", passwd);
+                        let uname = str::from_utf8(&uname_bytes)
+                            .wrap_err("Login: Failed converting username bytes to UTF-8")?
+                            .trim_end_matches('\0');
+                        //println!("{uname} passwd {:?}", passwd);
 
                         let maybe_id = state.allocate_id(
-                            CONFIG.id_allocator_level,
+                            STATIC_CONFIG.id_allocator_level,
                             uname,
                             &passwd,
-                            !CONFIG.nologin,
+                            !STATIC_CONFIG.nologin,
                         );
                         if let Some(id) = maybe_id {
                             let key = rand::random::<[u8; 32]>();
                             let player = AbstractPlayer::new(id, uname_bytes);
-                            state.players.insert(id, player);
-                            state.id_map.insert(key, id);
+                            {
+                                state.players.insert(id, player);
+                                state.id_map.insert(key, id);
+                            }
                             
                             login_success(&mut stream, id, key).await;
                             return Ok(());
                         } else {
-                            println!("Rejected");
                             login_failure(&mut stream).await;
-                            return Ok(());
+                            bail!("User login failed: Id allocation failure.");
                         }
                         //state.allocate_id(CONFIG.id_allocator_level, name, passwd, check_existance)
                     }
-                    FromClientPacketTypes::AccountCreation => {}
+                    FromClientPacketTypes::AccountCreation => {
+                        bail!("AccountCreation feature not yet implemented.");
+                    }
                     FromClientPacketTypes::Logout => {
                         login_failure(&mut stream).await;
-                        return Ok(());
+                        bail!("Logging out");
                     }
                 }
             }
             Err(_) => {
                 login_failure(&mut stream).await;
-                return Ok(());
+                //return Ok(());
+                bail!("Failed to read from TcpStream");
                 break;
             }
         }
@@ -344,7 +335,7 @@ pub async fn handle_connections2(
         _ = "BI32s";
         let login_encoder = from_server::LoginSuccess::new(id, key);
         let mut packet = login_encoder.to_packet();
-        println!("pkt {:?}", packet);
+        //println!("pkt {:?}", packet);
         
         _ = stream.write_all_buf(&mut packet).await;
         _ = stream.flush().await;
@@ -396,7 +387,7 @@ pub async fn handle_connections2(
             Err(_) => return,
         }
     
-        let json_ping_answer = CONFIG.json_ping_answer();
+        let json_ping_answer = STATIC_CONFIG.json_ping_answer();
         let _ = stream.write_all(json_ping_answer.as_bytes()).await.unwrap();
         let _ = stream.flush().await;
         close(stream).await;

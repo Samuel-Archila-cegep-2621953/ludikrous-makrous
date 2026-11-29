@@ -1,7 +1,7 @@
 use std::default::Default;
 
 #[derive(Debug)]
-pub struct Config {
+pub struct StaticConfig {
     pub ip: String,
     pub port: u16,
     pub max_players: u16,
@@ -16,7 +16,7 @@ pub struct Config {
     pub legacy_username_bypass: bool
 }
 
-impl Config {
+impl StaticConfig {
     #[inline]
     pub fn addr(&self) -> String {
         format!("{}:{}", self.ip, self.port)
@@ -41,7 +41,7 @@ impl Config {
     }
 }
 
-impl Default for Config {
+impl Default for StaticConfig {
     fn default() -> Self {
         Self {
             ip: String::from("127.0.0.1"),
@@ -58,4 +58,9 @@ impl Default for Config {
             legacy_username_bypass: false
         }
     }
+}
+
+pub struct VolatileConfig {
+    pub verbosity: u8,
+    
 }

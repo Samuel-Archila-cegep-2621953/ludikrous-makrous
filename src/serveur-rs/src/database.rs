@@ -1,4 +1,4 @@
-use crate::CONFIG;
+use crate::STATIC_CONFIG;
 use rusqlite::{Connection, Result as DbResult, params};
 use sha2::{Digest, Sha256};
 
@@ -50,7 +50,7 @@ impl Database {
     }
 
     pub fn check_user_ok(&self, name: &str, passwd: &[u8]) -> bool {
-        if CONFIG.legacy_username_bypass && Self::is_legacy_guest_username(name) {
+        if STATIC_CONFIG.legacy_username_bypass && Self::is_legacy_guest_username(name) {
             return true;
         }
         
