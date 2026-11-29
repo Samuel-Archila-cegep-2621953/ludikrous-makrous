@@ -2,8 +2,8 @@ use crate::config::*;
 use crate::utils::is_ip_valid;
 use std::env::args;
 
-const LONE_PARAMS: [&str; 6] = ["-g", "--gui", "--no-login", "-n", "--help", "-h"];
-const SINGLE_ARG_PARAMS: [&str; 8] = [
+const LONE_PARAMS: &[&str] = &["-g", "--gui", "--no-login", "-n", "--help", "-h", "--legacy-username-bypass"];
+const SINGLE_ARG_PARAMS: &[&str] = &[
     "--ip",
     "-i",
     "--port",
@@ -12,24 +12,39 @@ const SINGLE_ARG_PARAMS: [&str; 8] = [
     "-m",
     "--config",
     "-c",
+    "--name",
+    "-N",
+    "--description",
+    "-D"
 ];
-const DOUBLE_ARG_PARAMS: [&str; 2] = ["--world-size", "-w"];
+const DOUBLE_ARG_PARAMS: &[&str] = &["--world-size", "-w"];
 
 pub fn process_args() -> Config {
     //let argv = args().map(|s| s.as_str()).collect::<Vec<&str>>();
+    println!("Processing command line arguments . . .");
     let argv = args().collect::<Vec<String>>();
     let mut cfg = Config::default();
     let argv: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
 
+    /*
     if argv.len() <= 1 {
         return cfg;
-    }
+    } 
+    */
 
     let args = group_args(argv);
+    //let mut name = "";
+    //let mut desc = "";
 
     for p in args {
         match p {
-            ParamType::Alone(_) => {}
+            ParamType::Alone(arg) => match arg {
+                "--gui" | "-g" => cfg.ui = true,
+                "--no-login" | "-n" => cfg.nologin = true,
+                "--help" | "-h" => println!("Help Message Yet to be Discovered"),
+                "--legacy-username-bypass" => cfg.legacy_username_bypass = true,
+                _ => {}
+            }
             ParamType::SingleArg(p, arg) => match p {
                 "--ip" | "-i" => {
                     if is_ip_valid(arg) {
@@ -50,6 +65,12 @@ pub fn process_args() -> Config {
                         Err(_) => {}
                     }
                 }
+                "--name" | "-N" => {
+                    cfg.server_name = arg.to_string();
+                }
+                "--description" | "-D" => {
+                    cfg.server_desc = arg.to_string();
+                }
                 _ => {}
             },
             ParamType::DoubleArg(p, arg1, arg2) => match p {
@@ -66,6 +87,7 @@ pub fn process_args() -> Config {
             },
         }
     }
+    cfg.set_json_ping_answer();
     cfg
 }
 

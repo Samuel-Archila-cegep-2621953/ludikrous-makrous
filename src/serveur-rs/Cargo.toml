@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bincode-next = "3.2.0"
+bincode-next = { version = "3.2.0", features = ["static-size", "derive", "zero-copy"] }
 bytes = "1.12.2"
 dashmap = "6.2.1"
 dyn-clone = "1.0.20"

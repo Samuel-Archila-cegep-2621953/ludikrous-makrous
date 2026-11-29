@@ -1,16 +1,15 @@
+use bincode_next::{StaticSize, decode_from_slice, decode_from_slice_static, encode_to_vec};
+use core::panic::PanicMessage;
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category::Data;
 use std::{
     fs::read,
     net::SocketAddr,
-    sync::{Arc, RwLock},
+    sync::{Arc, LazyLock, RwLock},
     time::{Duration, Instant},
 };
 use tokio::{
-    io::AsyncReadExt,
-    net::{TcpListener, TcpStream},
-    sync::{RwLock as tokio_RwLock, broadcast},
-    time::{interval, sleep},
+    io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast}, time::{interval, sleep},
 };
 use tokio_tungstenite::accept_async;
 mod abstract_player;
@@ -32,8 +31,10 @@ mod login;
 use database::*;
 mod args;
 mod config;
+use config::*;
 mod packet_types;
 use config::Config;
+use packet_types::*;
 mod global_difficulty;
 
 use sha2::{self, Digest, Sha256};
@@ -45,7 +46,10 @@ use crate::{
 
 const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(3);
 
-//static mut CONFIG: Config = process_args();
+pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
+    println!("init lazy;ock");
+    process_args()
+});
 
 #[tokio::main]
 async fn main() {
@@ -53,17 +57,20 @@ async fn main() {
     let hashed = &*Sha256::digest(b"\0");
     //let a = hex::encode(hashed);
 
-    let CONFIG: Config = process_args();
+    //let CONFIG: Config = process_args();
     let db = Database::open();
-    let r = db.user_exists("u2");
-    let p = db.password_matches("u2", hashed);
-    println!("Hello, world! {r}");
-    println!("Hello, world! {p}");
-
-    println!("{}", CONFIG.addr());
+    //let r = db.user_exists("u2");
+    //let p = db.password_matches("u2", hashed);
+    let a = db.check_user_ok("u2", hashed);
+    println!("HS1 passwd {:?}", hashed);
+    println!("HS2 passwd {:?}", hex::encode(Sha256::digest(hashed)));
+    //println!("WARNING! Using legacy username bypass");
+    //println!(" {a}");
+    let dummy = crate::packet_types::from_server::PlayerUpdate::init(Id(6), "mich".as_bytes());
+    let enc = encode_to_vec(dummy, DEFAULT_BINCODE_CFG).unwrap();
 
     let addr = CONFIG.addr();
-
+    
     let listener = TcpListener::bind(&addr)
         .await
         .expect("Failed to bind TcpListener");
@@ -95,15 +102,14 @@ async fn main() {
         loop {
             ticker.tick().await;
 
-            let mut collected_player_states = {
-                fast_loop_players_handle.get_player_states()
-            };
+            let mut collected_player_states = { fast_loop_players_handle.get_player_states() };
 
             let should_flush = {
                 fast_loop_obstacles_queue_handle
                     .read()
                     .expect("Tried getting obstacle queue len")
-                    .len() > 0
+                    .len()
+                    > 0
                 //*/
                 //fast_loop_obstacles_queue_handle.len() > 0
             };
@@ -137,11 +143,11 @@ async fn main() {
 
         loop {
             ticker.tick().await;
-            let now = { 
+            let now = {
                 obstacles_loop_world
                     .write()
                     .expect("Failed getting time in obstacles")
-                    .get_now() 
+                    .get_now()
             };
 
             {
@@ -167,13 +173,20 @@ async fn main() {
                 .expect("Poison trying to add obstacles to queue")
                 .append(new_obstacles);
 
-            println!("============================================");
+            //println!("============================================");
         }
     });
 
-    while let Ok((stream, peer_addr)) = listener.accept().await {
+    while let Ok((stream, peer_addr)) = listener.accept().await
+        && players.total_players() < CONFIG.max_players
+    {
         let connection_state = Arc::clone(&players);
-        tokio::spawn(handle_connections2(stream, peer_addr, connection_state, tx.clone()));
+        tokio::spawn(handle_connections2(
+            stream,
+            peer_addr,
+            connection_state,
+            tx.clone(),
+        ));
     }
 }
 
@@ -197,22 +210,137 @@ async fn handle_connections(
 }
 
 pub async fn handle_connections2(
-    stream: TcpStream,
+    mut stream: TcpStream,
     addr: SocketAddr,
     state: Arc<AbstractPlayerStates>,
-    tx: tokio::sync::broadcast::Sender<bytes::Bytes>
-) {
-    /*
-    let sender = {
-        if let Ok(s) = *state {
-            s.tx.clone()
-        } else {
-            println!("Some connection failed to get a lock to the World");
-            return;
-        }
-    };
-     */
+    tx: tokio::sync::broadcast::Sender<bytes::Bytes>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let sender = tx;
 
-    let receiver = sender.subscribe();
+    let mut receiver = sender.subscribe();
+
+    let mut ping_buf = [0u8; 4];
+
+    loop {
+        let mut buf = [0u8; 256];
+
+        //let _ = stream.read_exact(&mut ping_buf).await;
+
+        match stream.read(&mut buf).await {
+            Ok(read) => {
+                if read == 4 {
+                    println!("here");
+                    answer_ping_request(&mut stream, &buf).await;
+                    return Ok(());
+                }
+
+                match FromClientPacketTypes::from(buf[0]) {
+                    FromClientPacketTypes::PlayerUpdate => {}
+                    FromClientPacketTypes::Login => {
+                        // Login
+                        let mut login_buf = [0u8; from_client::Login::SIZE as usize];
+                        login_buf.copy_from_slice(&buf[..from_client::Login::SIZE as usize]);
+                        let (attempt, _): (from_client::Login, usize) =
+                            decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG)?;
+
+                        let (uname_bytes, passwd) = (attempt.name, attempt.passwd);
+                        let uname = str::from_utf8(&uname_bytes)?.trim_end_matches('\0');
+                        println!("{uname} passwd {:?}", passwd);
+
+                        let maybe_id = state.allocate_id(
+                            CONFIG.id_allocator_level,
+                            uname,
+                            &passwd,
+                            !CONFIG.nologin,
+                        );
+                        if let Some(id) = maybe_id {
+                            let key = rand::random::<[u8; 32]>();
+                            let player = AbstractPlayer::new(id, uname_bytes);
+                            state.players.insert(id, player);
+                            state.id_map.insert(key, id);
+                            
+                            login_success(&mut stream, id, key).await;
+                        } else {
+                            println!("Rejected");
+                            login_failure(&mut stream).await;
+                        }
+                        //state.allocate_id(CONFIG.id_allocator_level, name, passwd, check_existance)
+                    }
+                    FromClientPacketTypes::AccountCreation => {}
+                    FromClientPacketTypes::Logout => {login_failure(&mut stream).await;}
+                }
+            }
+            Err(_) => {
+                login_failure(&mut stream).await;
+                break;
+            }
+        }
+    }
+    
+    async fn login_failure(stream: &mut TcpStream) {
+        println!("Sending logout packet");
+        let logout_packet = [0, 1, FromServerPacketTypes::LoginFailure as u8];
+        _ = stream.write(&logout_packet).await;
+        _ = stream.shutdown().await;
+    }
+    
+    async fn login_success(stream: &mut TcpStream, id: Id, key: [u8; 32]) {
+        println!("User with {:?} succesfully logged in", id);
+        _ = "BI32s";
+        let login_encoder = from_server::LoginSuccess::new(id, key);
+        let mut packet = login_encoder.to_packet();
+        println!("pkt {:?}", packet);
+        
+        _ = stream.write_all_buf(&mut packet).await;
+        
+    }
+    //answer
+    let ticker = interval(Duration::from_millis(50));
+
+    /*
+    loop {
+        let mut header_buf = [0u8];
+
+        let _ = stream.read_exact(&mut header_buf).await;
+
+        println!("{:?}", header_buf);
+        //match header_buf[0] {}
+
+        let try_updates = receiver.recv().await;
+        match try_updates {
+            Ok(mut updates) => _ = stream.write_buf(&mut updates).await,
+            Err(_) => {
+                eprintln!("Failure");
+                continue;
+            }
+        }
+        //println!("recv {:?}", receiver.recv().await);
+
+        //stream.en
+    }
+     */
+    Ok(())
 }
+
+async fn answer_ping_request(stream: &mut TcpStream, buf: &[u8]) {
+    let mut ping_buf = [0u8; 4];
+
+    ping_buf.copy_from_slice(&buf[..4]);
+
+    match str::from_utf8(&ping_buf) {
+        Ok(ping_msg) => {
+            if ping_msg != "ping" {
+                println!("killed");
+                return;
+            }
+        }
+        Err(_) => return,
+    }
+
+    let json_ping_answer = CONFIG.json_ping_answer();
+    let _ = stream.write_all(json_ping_answer.as_bytes()).await.unwrap();
+    let _ = stream.flush().await;
+    _ = stream.shutdown().await;
+}
+
+

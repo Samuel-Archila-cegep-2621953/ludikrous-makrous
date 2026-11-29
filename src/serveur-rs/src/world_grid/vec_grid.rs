@@ -83,11 +83,11 @@ impl WorldGrid for VecGrid {
         let now = self.get_now();
         //println!("{:?}", now.elapsed().as_secs());
         let target_difficulty = difficulty_fn(Self::DIFFICULTY_LEVEL)(now);
-        println!("{:?}  {:?}", self.global_difficulty, target_difficulty);
+        //println!("{:?}  {:?}", self.global_difficulty, target_difficulty);
 
         for _ in 0..Self::MAX_GEN_ATTEMPTS {
             if self.global_difficulty >= target_difficulty {
-                println!("break");
+                //println!("break");
                 break;
             }
 

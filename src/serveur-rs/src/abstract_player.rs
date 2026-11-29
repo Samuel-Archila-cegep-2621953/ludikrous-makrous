@@ -11,13 +11,15 @@ pub struct Id(pub u32);
 
 #[derive(Debug)]
 pub struct AbstractPlayerStates {
-    players: DashMap<Id, AbstractPlayer>,
+    pub players: DashMap<Id, AbstractPlayer>,
+    pub id_map: DashMap<[u8; 32], Id>
 }
 
 impl AbstractPlayerStates {
     pub fn init(max_players: u16) -> Self {
         Self {
             players: DashMap::with_capacity(max_players as usize),
+            id_map: DashMap::with_capacity(max_players as usize)
         }
     }
     
@@ -34,6 +36,15 @@ impl AbstractPlayerStates {
 
         buf_vec
     }
+    
+    pub fn total_players(&self) -> u16 {
+        self.len() as u16
+    }
+    
+    pub fn add_player(&mut self, player: AbstractPlayer, key: [u8; 32]) {
+        self.players.insert(player.id, player);
+        self.id_map.insert(key, player.id);
+    }
 }
 
 #[derive(Debug, Serialize, Clone, Copy)]
@@ -49,10 +60,10 @@ pub struct AbstractPlayer {
 }
 
 impl AbstractPlayer {
-    pub fn new(id: u32, display_name: [u8; 16]) -> Self {
+    pub fn new(id: Id, display_name: [u8; 16]) -> Self {
         Self {
             life: 255,
-            id: Id(id),
+            id: id,
             position: FalseVec3(0, 0, 0),
             health: 255,
             animation: 0,

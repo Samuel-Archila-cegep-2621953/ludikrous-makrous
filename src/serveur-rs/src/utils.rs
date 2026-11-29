@@ -9,7 +9,9 @@ pub const DEFAULT_BINCODE_CFG: bincode_next::config::Configuration<
     bincode_next::config::Fixint,
     bincode_next::config::NoLimit,
     bincode_next::config::AllowBitPacking,
+    //bincode_next::config::SkipBitPacking,
     bincode_next::config::MsbFirst,
+    //bincode_next::config::FingerprintDisabled,
 > = config::standard() // Son what is this type 😭
     .with_big_endian()
     .with_fixed_int_encoding()

@@ -121,7 +121,7 @@ impl NewObstaclesQueue {
     pub fn flush_new_obstacles_queue(&mut self) -> Vec<Bytes> {
         let mut out: Vec<Bytes> = Vec::with_capacity(self.len());
         out.append(&mut self.0);
-        println!("Flush");
+        //println!("Flush");
         out
     }
     
