@@ -175,10 +175,6 @@ impl ServerGui {
     }
 }
 
-pub fn gui(tx: broadcast::Sender<u8>) {
-    
-}
-
 impl eframe::App for ServerGui {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.try_sample();

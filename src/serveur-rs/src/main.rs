@@ -48,7 +48,7 @@ use crate::{
     args::process_args, ui::gui::ServerGui, world_grid::{WorldGrid, vec_grid::VecGrid},
 };
 
-const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(1);
+const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(3);
 
 pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| {
     process_args()
