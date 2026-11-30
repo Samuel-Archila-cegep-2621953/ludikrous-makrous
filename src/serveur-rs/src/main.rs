@@ -222,7 +222,7 @@ async fn main() -> color_eyre::Result<()> {
     if STATIC_CONFIG.ui > UiMode::Cli {
         tokio::spawn(accept_connections(listener, players, tx));
     } else {
-        // If there is no blocking ui
+        // If there is no blocking ui it runs directly in main
         while let Ok((stream, _)) = listener.accept().await
             && players.total_players() < STATIC_CONFIG.max_players
         {
@@ -267,7 +267,7 @@ async fn main() -> color_eyre::Result<()> {
     Ok(())
 }
 
-pub async fn accept_connections(
+async fn accept_connections(
     listener: TcpListener,
     player_states: Arc<AbstractPlayerStates>,
     tx: broadcast::Sender<bytes::Bytes>,
@@ -286,7 +286,7 @@ pub async fn accept_connections(
     Ok(())
 }
 
-pub async fn legacy_handle_connections(
+async fn legacy_handle_connections(
     mut stream: TcpStream,
     state: Arc<AbstractPlayerStates>,
     tx: tokio::sync::broadcast::Sender<bytes::Bytes>,

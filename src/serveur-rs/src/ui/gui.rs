@@ -6,6 +6,7 @@ use egui_plot::{Line, Plot, PlotPoints};
 
 use crate::abstract_player::*;
 use crate::config::*;
+use crate::ui::UiMessage;
 use crate::{STATIC_CONFIG, utils::*};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -13,10 +14,12 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use tokio::sync::broadcast;
 use tokio::sync::oneshot::Receiver;
 
+/*
 #[derive(Debug, Clone)]
 pub enum UiMessage {
     UpdateConnectedPlayers((Id, String)),
 }
+*/
 
 pub struct ServerGui {
     system: System,
