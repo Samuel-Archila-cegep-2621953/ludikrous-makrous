@@ -1,18 +1,25 @@
 use bincode_next::{StaticSize, decode_from_slice, decode_from_slice_static, encode_to_vec};
-use egui::Ui;
+use color_eyre::Result;
+use color_eyre::eyre::{Context, ContextCompat, WrapErr, bail, eyre};
 use core::panic::PanicMessage;
+use egui::Ui;
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category::Data;
 use std::{
-    fs::read, net::SocketAddr, sync::{Arc, LazyLock, Mutex, OnceLock, RwLock}, thread::{self, Builder, JoinHandle, Thread}, time::{Duration, Instant}
+    fs::read,
+    net::SocketAddr,
+    sync::{Arc, LazyLock, Mutex, OnceLock, RwLock, mpsc},
+    thread::{self, Builder, JoinHandle, Thread},
+    time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast, mpsc::Receiver}, time::{interval, sleep},
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    stream,
+    sync::{RwLock as tokio_RwLock, broadcast, mpsc::Receiver},
     task,
+    time::{interval, sleep},
 };
-use color_eyre::{Result};
-use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail, eyre};
-
 
 use tokio_tungstenite::accept_async;
 mod abstract_player;
@@ -45,14 +52,14 @@ use ui::*;
 use sha2::{self, Digest, Sha256};
 
 use crate::{
-    args::process_args, ui::gui::ServerGui, world_grid::{WorldGrid, vec_grid::VecGrid},
+    args::process_args,
+    ui::gui::ServerGui,
+    world_grid::{WorldGrid, vec_grid::VecGrid},
 };
 
 const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(3);
 
-pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| {
-    process_args()
-});
+pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| process_args());
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
@@ -60,7 +67,7 @@ async fn main() -> color_eyre::Result<()> {
     if STATIC_CONFIG.requested_help {
         return Ok(());
     }
-    
+
     /* */
     let hashed = &*Sha256::digest(b"\0");
     //let a = hex::encode(hashed);
@@ -78,7 +85,7 @@ async fn main() -> color_eyre::Result<()> {
     let enc = encode_to_vec(dummy, DEFAULT_BINCODE_CFG).unwrap();
 
     let addr = STATIC_CONFIG.addr();
-    
+
     let listener = TcpListener::bind(&addr)
         .await
         .expect("Failed to bind TcpListener");
@@ -87,10 +94,10 @@ async fn main() -> color_eyre::Result<()> {
     let (tx, _rx) = tokio::sync::broadcast::channel::<bytes::Bytes>(128);
 
     let abstract_world = AbstractWorld::new(
-        STATIC_CONFIG.size_x, 
-        STATIC_CONFIG.size_y, 
-        STATIC_CONFIG.max_players, 
-        tx
+        STATIC_CONFIG.size_x,
+        STATIC_CONFIG.size_y,
+        STATIC_CONFIG.max_players,
+        tx,
     );
     let players = Arc::new(abstract_world.players);
     let world_grid = Arc::new(RwLock::new(abstract_world.world));
@@ -108,18 +115,17 @@ async fn main() -> color_eyre::Result<()> {
     let obstacles_loop_world = Arc::clone(&world_grid);
     //let obstacles_loop_clock = Arc::clone(&server_time);
     let obstacles_loop_new_queue = Arc::clone(&obstacles_queue);
-    
-    let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) = broadcast::channel(4);
-    
 
-        //Sending loop
+    let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) =
+        broadcast::channel(4);
+
+    //Sending loop
     tokio::spawn(async move {
         let mut ticker = interval(Duration::from_millis(10));
 
         loop {
             //ticker.tick().await;
             ticker.tick().await;
-            
 
             let mut collected_player_states = { fast_loop_players_handle.get_player_states() };
 
@@ -178,7 +184,7 @@ async fn main() -> color_eyre::Result<()> {
                     .expect("Tried garbage collecting")
                     .garbage_collect();
             }
-           // println!("STEP 1");
+            // println!("STEP 1");
             let new_obstacles = {
                 obstacles_loop_world
                     .write()
@@ -192,13 +198,13 @@ async fn main() -> color_eyre::Result<()> {
                     .write()
                     .expect("Poison trying to add obstacles to queue")
                     .append(new_obstacles);
-            }   
+            }
             //println!("============================================");
         }
     });
 
     //tokio::spawn(async move {
-        
+
     /*
     while let Ok((stream, _)) = listener.accept().await
         && players.total_players() < STATIC_CONFIG.max_players
@@ -212,10 +218,11 @@ async fn main() -> color_eyre::Result<()> {
     }
     // });
     */
-    
+
     if STATIC_CONFIG.ui > UiMode::Cli {
         tokio::spawn(accept_connections(listener, players, tx));
-    } else { // If there is no blocking ui
+    } else {
+        // If there is no blocking ui
         while let Ok((stream, _)) = listener.accept().await
             && players.total_players() < STATIC_CONFIG.max_players
         {
@@ -227,38 +234,44 @@ async fn main() -> color_eyre::Result<()> {
             ));
         }
     }
-    
+
     //GUI
     //thread::scope(|s| {
-        if STATIC_CONFIG.ui == UiMode::Gui {
-            let options = eframe::NativeOptions {
-                viewport: egui::ViewportBuilder::default()
-                    .with_inner_size([800.0, 600.0])
-                    .with_icon(ServerGui::load_icon()),
-                ..Default::default()
-            };
-                
-            //win_detach_console();
-            unsafe { // More testing needed
-                windows_sys::Win32::System::Console::FreeConsole();
-            }
-            /*
-            let _ = Builder::new().name(String::from("ui loooop"))
-                .spawn_scoped(s, || {
-                });
-                 */
-                    
-            _ = eframe::run_native(
-                &STATIC_CONFIG.server_name.as_str(), 
-                options, 
-                Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone()))))
-            );
+    if STATIC_CONFIG.ui == UiMode::Gui {
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([800.0, 600.0])
+                .with_icon(ServerGui::load_icon()),
+            ..Default::default()
+        };
+
+        //win_detach_console();
+        #[cfg(windows)]
+        unsafe {
+            // More testing needed
+            windows_sys::Win32::System::Console::FreeConsole();
         }
-        //});
+        /*
+        let _ = Builder::new().name(String::from("ui loooop"))
+            .spawn_scoped(s, || {
+            });
+             */
+
+        _ = eframe::run_native(
+            &STATIC_CONFIG.server_name.as_str(),
+            options,
+            Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone())))),
+        );
+    }
+    //});
     Ok(())
 }
 
-pub async fn accept_connections(listener: TcpListener, player_states: Arc<AbstractPlayerStates>, tx: broadcast::Sender<bytes::Bytes>) -> color_eyre::Result<()> {
+pub async fn accept_connections(
+    listener: TcpListener,
+    player_states: Arc<AbstractPlayerStates>,
+    tx: broadcast::Sender<bytes::Bytes>,
+) -> color_eyre::Result<()> {
     while let Ok((stream, _)) = listener.accept().await
         && player_states.total_players() < STATIC_CONFIG.max_players
     {
@@ -299,24 +312,29 @@ pub async fn legacy_handle_connections(
                     FromClientPacketTypes::PlayerUpdate => {
                         println!("Player update received");
                         let mut update_buf = [0u8; from_client::PlayerUpdate::SIZE as usize];
-                        update_buf.copy_from_slice(&buf[..from_client::PlayerUpdate::SIZE as usize]);
-                        
+                        update_buf
+                            .copy_from_slice(&buf[..from_client::PlayerUpdate::SIZE as usize]);
+
                         //println!("Update buffer: {:?}", &buf[..64]);
                         //println!("Update buffer: {:?}", update_buf);
-                        let (player_update, _): (from_client::PlayerUpdate, usize) = 
-                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG).wrap_err("FAILED TO DECODE PLAYERUPDATE")?;
-                        
+                        let (player_update, _): (from_client::PlayerUpdate, usize) =
+                            decode_from_slice(&update_buf, DEFAULT_BINCODE_CFG)
+                                .wrap_err("FAILED TO DECODE PLAYERUPDATE")?;
+
                         let try_id = state.id_map.get(&player_update.crypto_key);
                         if let None = try_id {
-                            let err = eyre!("Received invalid crypto key: {:?}", player_update.crypto_key);
+                            let err = eyre!(
+                                "Received invalid crypto key: {:?}",
+                                player_update.crypto_key
+                            );
                             //println!("Received invalid crypto key");
                             eprintln!("{err:?}");
                             disconnect_user(&mut stream).await;
                             return Ok(());
                         }
-                        
+
                         let id_ref = try_id.unwrap();
-                        
+
                         {
                             let try_player = state.players.get_mut(&*id_ref);
                             if let None = try_player {
@@ -326,13 +344,13 @@ pub async fn legacy_handle_connections(
                                 disconnect_user(&mut stream).await;
                                 return Ok(());
                             }
-                        
+
                             let mut player = try_player.unwrap();
                             player.update_everything(player_update);
                         }
                         //println!("NOT BLOCKED 1");
                         send_updates(&mut stream, &mut receiver).await;
-                        
+
                         //println!("NOT BLOCKED 0");
                         //return Ok(());
                     }
@@ -341,9 +359,10 @@ pub async fn legacy_handle_connections(
                         println!("USER LOGGING IN");
                         let mut login_buf = [0u8; from_client::Login::SIZE as usize];
                         login_buf.copy_from_slice(&buf[..from_client::Login::SIZE as usize]);
-                        
+
                         let (attempt, _): (from_client::Login, usize) =
-                            decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG).wrap_err("Login: ailed calling decode_from_slice.")?;
+                            decode_from_slice(&login_buf, DEFAULT_BINCODE_CFG)
+                                .wrap_err("Login: ailed calling decode_from_slice.")?;
 
                         let (uname_bytes, passwd) = (attempt.name, attempt.passwd);
                         let uname = str::from_utf8(&uname_bytes)
@@ -365,7 +384,7 @@ pub async fn legacy_handle_connections(
                                 state.players.insert(id, player);
                                 state.id_map.insert(key, id);
                             }
-                            
+
                             login_success(&mut stream, id, key).await;
                             return Ok(());
                         } else {
@@ -391,35 +410,35 @@ pub async fn legacy_handle_connections(
             }
         }
     }
-    
+
     async fn close(stream: &mut TcpStream) {
         _ = stream.shutdown().await;
     }
-    
+
     async fn login_failure(stream: &mut TcpStream) {
         println!("Sending logout packet");
         let hdr = ONE_PACKET_IN_GRAND_PACKET_HEADER;
         let mut logout_packet = [0, 1, FromServerPacketTypes::LoginFailure as u8];
         logout_packet[..2].copy_from_slice(&hdr);
-        
+
         _ = stream.write(&logout_packet).await;
         _ = stream.flush().await;
         close(stream).await;
     }
-    
+
     async fn login_success(stream: &mut TcpStream, id: Id, key: [u8; 32]) {
         println!("User with {:?} succesfully logged in", id);
         _ = "BI32s";
         let login_encoder = from_server::LoginSuccess::new(id, key);
         let mut packet = login_encoder.to_packet();
         //println!("pkt {:?}", packet);
-        
+
         _ = stream.write_all_buf(&mut packet).await;
         _ = stream.flush().await;
         //close(stream).await;
         close(stream).await;
     }
-    
+
     async fn disconnect_user(stream: &mut TcpStream) {
         let err = eyre!("Logging out user");
         eprintln!("{err:?}");
@@ -427,20 +446,22 @@ pub async fn legacy_handle_connections(
         let mut disconnect_packet = [0, 1, FromServerPacketTypes::Disconnect as u8];
         disconnect_packet[..2].copy_from_slice(&hdr);
         _ = "!B";
-        
+
         _ = stream.write(&disconnect_packet).await;
         _ = stream.flush().await;
         close(stream).await;
     }
-    
+
     async fn send_updates(stream: &mut TcpStream, rx: &mut broadcast::Receiver<bytes::Bytes>) {
         //println!("NOT BLOCKED 3");
         //println!("LEN {}", rx.len());
         let mut rx = rx.resubscribe();
         let try_updates = rx.recv().await;
         //println!("NOT BLOCKED 2");
-        
-        if let Ok(mut updates) = try_updates && updates.len() > 0 {
+
+        if let Ok(mut updates) = try_updates
+            && updates.len() > 0
+        {
             //println!("updates {:?}", updates);
             _ = stream.write_all_buf(&mut updates).await;
             _ = stream.flush().await;
@@ -449,12 +470,12 @@ pub async fn legacy_handle_connections(
         }
         close(stream).await;
     }
-    
+
     async fn answer_ping_request(stream: &mut TcpStream, buf: &[u8]) {
         let mut ping_buf = [0u8; 4];
-    
+
         ping_buf.copy_from_slice(&buf[..4]);
-    
+
         match str::from_utf8(&ping_buf) {
             Ok(ping_msg) => {
                 if ping_msg != "ping" {
@@ -464,7 +485,7 @@ pub async fn legacy_handle_connections(
             }
             Err(_) => return,
         }
-    
+
         let json_ping_answer = STATIC_CONFIG.json_ping_answer();
         let _ = stream.write_all(json_ping_answer.as_bytes()).await.unwrap();
         let _ = stream.flush().await;
@@ -478,14 +499,13 @@ pub async fn legacy_handle_connections(
 #[cfg(windows)]
 fn win_detach_console() {
     use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
-    
+
     unsafe {
         let mut buf = [0u32; 2];
         //If count == 1, proc only one attached to this console (launch by click)
-        
+
         if GetConsoleProcessList(buf.as_mut_ptr(), 2) == 1 {
             FreeConsole();
         }
     }
 }
-

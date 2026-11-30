@@ -1,13 +1,16 @@
 use crate::global_difficulty;
+use crate::global_difficulty::*;
 use crate::obstacles::*;
 use crate::utils::*;
+use bytes::Bytes;
 use std::boxed::Box;
 use std::time::Instant;
-use bytes::Bytes;
-use crate::global_difficulty::*;
 
 pub mod hashed_grid;
 pub mod vec_grid;
+
+pub use hashed_grid::*;
+pub use vec_grid::*;
 
 #[derive(Debug, Copy, Clone, Eq, Hash, PartialEq)]
 pub struct TilePosition {
@@ -57,46 +60,44 @@ pub trait WorldGrid {
             self.delete(pos);
         }
     }
-    
+
     fn garbage_collect(&mut self);
-    
+
     fn get_now(&self) -> Instant;
-    
+
     fn generate_obstacles(&mut self) -> Vec<Bytes>; /*{
-        let mut new_obstacles: Vec<Bytes> =
-            Vec::with_capacity(self.len_x() * self.len_y() / 10 + 3); //random approximation
-        let now = self.get_now();
-        //println!("{:?}", now.elapsed().as_secs());
-        let mut target_difficulty = difficulty_fn(Self::DIFFICULTY_LEVEL)(now);
-        let global_difficulty = self.global_difficulty();
-        println!("{:?}  {:?}", global_difficulty, target_difficulty);
+    let mut new_obstacles: Vec<Bytes> =
+    Vec::with_capacity(self.len_x() * self.len_y() / 10 + 3); //random approximation
+    let now = self.get_now();
+    //println!("{:?}", now.elapsed().as_secs());
+    let mut target_difficulty = difficulty_fn(Self::DIFFICULTY_LEVEL)(now);
+    let global_difficulty = self.global_difficulty();
+    println!("{:?}  {:?}", global_difficulty, target_difficulty);
 
-        for _ in 0..Self::MAX_GEN_ATTEMPTS {
-            if *global_difficulty >= target_difficulty {
-                println!("break");
-                break;
-            }
-
-            let choice = ObstacleType::random_implemented_type();
-            let now = self.get_now();
-            let grid = self.grid_ref();
-
-            if let Some((gained_difficulty, mut obstacle)) =
-                ObstacleType::construct(choice, now, grid)
-            {
-                *global_difficulty += gained_difficulty;
-                //target_difficulty += gained_difficulty;
-
-                if let ObstacleBytes::WillBeSent(bytes) = &mut obstacle {
-                    new_obstacles.push(bytes.clone());
-                }
-            } else {
-                continue;
-            }
-        }
-        new_obstacles
+    for _ in 0..Self::MAX_GEN_ATTEMPTS {
+    if *global_difficulty >= target_difficulty {
+    println!("break");
+    break;
     }
-    */
-    
-    
+
+    let choice = ObstacleType::random_implemented_type();
+    let now = self.get_now();
+    let grid = self.grid_ref();
+
+    if let Some((gained_difficulty, mut obstacle)) =
+    ObstacleType::construct(choice, now, grid)
+    {
+     *global_difficulty += gained_difficulty;
+    //target_difficulty += gained_difficulty;
+
+    if let ObstacleBytes::WillBeSent(bytes) = &mut obstacle {
+    new_obstacles.push(bytes.clone());
+    }
+    } else {
+    continue;
+    }
+    }
+    new_obstacles
+    }
+     */
 }

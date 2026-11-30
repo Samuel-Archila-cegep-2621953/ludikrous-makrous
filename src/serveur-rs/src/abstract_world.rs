@@ -1,3 +1,5 @@
+//!#[allow(unused)]
+
 use crate::abstract_player::AbstractPlayer;
 use crate::abstract_player::*;
 use crate::global_difficulty::difficulty_fn;
@@ -5,7 +7,8 @@ use crate::obstacles::*;
 use crate::packet_types;
 use crate::packet_types::from_server;
 use crate::utils::*;
-use crate::world_grid::{WorldGrid, vec_grid::*};
+//use crate::world_grid::{WorldGrid, vec_grid::*};
+use crate::world_grid::*;
 use bincode_next::encode_into_slice;
 use bytes::*;
 use dashmap::DashMap;
@@ -29,10 +32,10 @@ pub struct AbstractWorld<W: WorldGrid> {
     pub tx: broadcast::Sender<bytes::Bytes>,
 }
 
-impl AbstractWorld<VecGrid> {
+impl AbstractWorld<HashedGrid> {
     pub fn new(x: u8, y: u8, max_players: u16, tx: broadcast::Sender<bytes::Bytes>) -> Self {
         Self {
-            world: VecGrid::new_empty(x, y),
+            world: HashedGrid::new_empty(x, y),
             players: AbstractPlayerStates::init(max_players),
             //queue_new_obstacles: RwLock::new(Vec::new()),
             new_obstacles_queue: NewObstaclesQueue::new(),
@@ -124,15 +127,15 @@ impl NewObstaclesQueue {
         //println!("Flush");
         out
     }
-    
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
-    
+
     pub fn new() -> Self {
         Self(Vec::new())
     }
-    
+
     pub fn append(&mut self, mut new_obstacles: Vec<Bytes>) {
         self.0.append(&mut new_obstacles);
     }
