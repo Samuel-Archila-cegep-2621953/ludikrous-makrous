@@ -1,3 +1,4 @@
+use color_eyre::eyre::Context;
 use eframe::egui;
 use eframe::wgpu::wgc::command::PassErrorScope;
 use egui::{Ui, Vec2};
@@ -35,7 +36,7 @@ pub struct ServerGui {
 //impl std::default::Default for ServerGui {
 impl ServerGui {
     const MAX_SAMPLES: usize = 64;
-    const POLLING_INTERVAL: Duration = Duration::from_millis(1000);
+    const POLLING_INTERVAL: Duration = Duration::from_millis(500);
     const REPAINT_INTERVAL: Duration = Duration::from_millis(17); // Approx 60hz
     
     //pub fn init(server_name: &str, server_desc: &str, tx: broadcast::Sender<FromUiMessage>, rx: broadcast::Receiver<ToUiMessage>) -> Self {
@@ -156,6 +157,22 @@ impl ServerGui {
         self.ram_total * as_decimal
         
     }
+    
+    pub fn load_icon() -> egui::IconData {
+        let icon = include_bytes!("../../assets/logo.ico");
+        let image = image::load_from_memory(icon)
+            .wrap_err("Failed to load ServerGui icon from memory")
+            .unwrap()
+            .into_rgba8();
+        
+        let (width, height) = image.dimensions();
+        
+        egui::IconData {
+            rgba: image.into_raw(),
+            width,
+            height
+        }
+    }
 }
 
 pub fn gui(tx: broadcast::Sender<u8>) {
@@ -225,3 +242,4 @@ impl eframe::App for ServerGui {
         });
     }
 }
+

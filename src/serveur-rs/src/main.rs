@@ -10,7 +10,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast, mpsc::Receiver}, time::{interval, sleep},
 };
 use color_eyre::{Result};
-use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail};
+use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail, eyre};
 
 
 use tokio_tungstenite::accept_async;
@@ -109,7 +109,12 @@ async fn main() -> color_eyre::Result<()> {
     
     //thread::scope(|s| {
         if STATIC_CONFIG.ui == UiMode::Gui {
-            let options = eframe::NativeOptions::default();
+            let options = eframe::NativeOptions {
+                viewport: egui::ViewportBuilder::default()
+                    .with_inner_size([800.0, 600.0])
+                    .with_icon(ServerGui::load_icon()),
+                ..Default::default()
+            };
                 
             
             /*
@@ -264,7 +269,8 @@ pub async fn legacy_handle_connections(
                         {
                             let try_player = state.players.get_mut(&*id_ref);
                             if let None = try_player {
-                                println!("Crypto key matched up to invalid Id.");
+                                let err = eyre!("Crypto key matched up to invalid Id.");
+                                eprintln!("{err:?}");
                                 //bail!("Crypto key matched up to invalid Id.");
                                 disconnect_user(&mut stream).await;
                                 return Ok(());
@@ -362,7 +368,8 @@ pub async fn legacy_handle_connections(
     }
     
     async fn disconnect_user(stream: &mut TcpStream) {
-        println!("Logging out user");
+        let err = eyre!("Logging out user");
+        eprintln!("{err:?}");
         let hdr = ONE_PACKET_IN_GRAND_PACKET_HEADER;
         let mut disconnect_packet = [0, 1, FromServerPacketTypes::Disconnect as u8];
         disconnect_packet[..2].copy_from_slice(&hdr);
