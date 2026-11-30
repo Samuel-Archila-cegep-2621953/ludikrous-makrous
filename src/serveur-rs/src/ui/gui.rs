@@ -241,6 +241,7 @@ impl eframe::App for ServerGui {
                                 .collect()
                         );
                         plot_ui.line(Line::new("RAM %", points));
+                        //plot_ui.set_plot_bounds_x(0..=inner_width);
                     });
             });
             

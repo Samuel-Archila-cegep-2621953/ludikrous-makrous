@@ -15,7 +15,8 @@ pub struct StaticConfig {
     pub nologin: bool,
     pub id_allocator_level: u8,
     pub ui: UiMode,
-    pub legacy_username_bypass: bool
+    pub legacy_username_bypass: bool,
+    pub requested_help: bool,
 }
 
 impl StaticConfig {
@@ -32,8 +33,8 @@ impl StaticConfig {
     
     #[inline]
     pub fn set_json_ping_answer(&mut self) {
-        println!("Server name: {}", self.server_name);
-        println!("Server desc: {}", self.server_desc);
+        //println!("Server name: {}", self.server_name);
+        //println!("Server desc: {}", self.server_desc);
         let json = format!("{{\"nom\":\"{}\",\"description\":\"{}\",\"joueurs max\":\"{}\"}}", self.server_name, self.server_desc, self.max_players);
         self.json_ping_answer = json;
     }
@@ -57,7 +58,8 @@ impl Default for StaticConfig {
             nologin: false,
             id_allocator_level: 0,
             ui: UiMode::Cli,
-            legacy_username_bypass: false
+            legacy_username_bypass: false,
+            requested_help: false,
         }
     }
 }

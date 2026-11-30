@@ -1,3 +1,5 @@
+use color_eyre::eyre::eyre;
+
 use crate::config::*;
 use crate::utils::is_ip_valid;
 use crate::ui::UiMode;
@@ -16,13 +18,15 @@ const SINGLE_ARG_PARAMS: &[&str] = &[
     "--name",
     "-N",
     "--description",
-    "-D"
+    "-D",
+    "--ui",
+    "-u"
 ];
 const DOUBLE_ARG_PARAMS: &[&str] = &["--world-size", "-w"];
 
 pub fn process_args() -> StaticConfig {
     //let argv = args().map(|s| s.as_str()).collect::<Vec<&str>>();
-    println!("Processing command line arguments . . .");
+    //println!("Processing command line arguments ...");
     let argv = args().collect::<Vec<String>>();
     let mut cfg = StaticConfig::default();
     let argv: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
@@ -34,6 +38,7 @@ pub fn process_args() -> StaticConfig {
     */
 
     let args = group_args(argv);
+    let args_len = args.len();
     //let mut name = "";
     //let mut desc = "";
 
@@ -42,8 +47,13 @@ pub fn process_args() -> StaticConfig {
             ParamType::Alone(arg) => match arg {
                 "--gui" | "-g" => cfg.ui = UiMode::Gui,
                 "--no-login" | "-n" => cfg.nologin = true,
-                "--help" | "-h" => println!("Help Message Yet to be Discovered"),
                 "--legacy-username-bypass" => cfg.legacy_username_bypass = true,
+                "--help" | "-h" => {
+                    if args_len == 1 {
+                        cfg.requested_help = true
+                    }
+                    help_message();
+                }
                 _ => {}
             }
             ParamType::SingleArg(p, arg) => match p {
@@ -113,7 +123,9 @@ fn group_args(argv: Vec<&str>) -> Vec<ParamType<'_>> {
             }
         } else {
             if argv[i].starts_with('-') {
-                eprint!("Failed to parse command line arguments");
+                //eprintln!("Failed to parse command line arguments");
+                let err = eyre!("Failed to parse command line arguments");
+                eprintln!("{err:?}");
                 return Vec::new();
             }
             tmp_vec.push(argv[i]);
@@ -133,7 +145,9 @@ fn grouped_args_clean(args: Vec<Vec<&str>>) -> Vec<ParamType<'_>> {
     let mut out = Vec::with_capacity(2);
     for v in args {
         if !v[0].starts_with('-') {
-            eprint!("Failed to parse command line arguments");
+            let err = eyre!("Failed to parse command line arguments");
+            eprintln!("{err:?}");
+            
             return Vec::new();
         }
         match v.len() {
@@ -151,4 +165,30 @@ enum ParamType<'a> {
     Alone(&'a str),
     SingleArg(&'a str, &'a str),
     DoubleArg(&'a str, &'a str, &'a str),
+}
+
+fn help_message() {
+    println!(r#"
+A Ludikrous Makrous Server, written in Rust.
+
+    Options:
+        -g, --gui:                Shorthand for '--ui gui'. Launches a graphical user interface
+        -n, --no-login:           Disables the login requirement for players
+        -h, --help:               Prints this help message and ends the program if it was the only argument
+        --legacy-username-bypass: allows users with a username u1, u2, u3, ... u2046, u2047 to login unconditionally
+        
+        -i, --ip <ip>:            Sets the server's IP address (default: 127.0.0.1)
+        -p, --port <port>:        Sets the server's port (default: 9004)               
+        -m, --max-players <u16>:  Sets the maximum amount of players that can play at once (default: 4)
+        -c, --config <file>:      Sets the config file that will be used to load the server configuration. 
+                                        If other conflicting command line arguments are passed, the last one
+                                        will take precedence
+        -N, --name <name>:        Sets the server's name that will be seen by the players.(default: Makrouscity)
+        -D --description <desc>:  Sets the server's description that will be seen by the players. 
+                                        (default: "A Ludikrous Makrous Server")
+        -u, --ui <cli/gui/tui>:   Sets the UI mode to use (default: cli)
+        
+        -w, --world-size <u8 u8>: Sets the world size the server will use (default: 8 by 8)
+        
+"#);    
 }

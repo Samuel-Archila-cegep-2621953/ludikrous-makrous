@@ -56,9 +56,12 @@ pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| {
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
-    /* */
     color_eyre::install()?;
+    if STATIC_CONFIG.requested_help {
+        return Ok(());
+    }
     
+    /* */
     let hashed = &*Sha256::digest(b"\0");
     //let a = hex::encode(hashed);
 
@@ -67,8 +70,8 @@ async fn main() -> color_eyre::Result<()> {
     //let r = db.user_exists("u2");
     //let p = db.password_matches("u2", hashed);
     let a = db.check_user_ok("u2", hashed);
-    println!("HS1 passwd {:?}", hashed);
-    println!("HS2 passwd {:?}", hex::encode(Sha256::digest(hashed)));
+    //println!("HS1 passwd {:?}", hashed);
+    //println!("HS2 passwd {:?}", hex::encode(Sha256::digest(hashed)));
     //println!("WARNING! Using legacy username bypass");
     //println!(" {a}");
     let dummy = crate::packet_types::from_server::PlayerUpdate::init(Id(6), "mich".as_bytes());
@@ -235,7 +238,10 @@ async fn main() -> color_eyre::Result<()> {
                 ..Default::default()
             };
                 
-            
+            //win_detach_console();
+            unsafe { // More testing needed
+                windows_sys::Win32::System::Console::FreeConsole();
+            }
             /*
             let _ = Builder::new().name(String::from("ui loooop"))
                 .spawn_scoped(s, || {
@@ -469,5 +475,17 @@ pub async fn legacy_handle_connections(
     Ok(())
 }
 
-
+#[cfg(windows)]
+fn win_detach_console() {
+    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
+    
+    unsafe {
+        let mut buf = [0u32; 2];
+        //If count == 1, proc only one attached to this console (launch by click)
+        
+        if GetConsoleProcessList(buf.as_mut_ptr(), 2) == 1 {
+            FreeConsole();
+        }
+    }
+}
 

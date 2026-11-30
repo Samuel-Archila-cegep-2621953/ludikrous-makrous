@@ -3,6 +3,9 @@ name = "serveur-rs"
 version = "0.1.0"
 edition = "2024"
 
+[build-dependencies]
+winres = "0.1.12"
+
 [dependencies]
 bincode-next = { version = "3.2.0", features = ["static-size", "derive", "zero-copy"] }
 bytes = "1.12.2"
@@ -25,5 +28,6 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-tungstenite = "0.30.0"
 
-[build-dependencies]
-winres = "0.1.12"
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
+

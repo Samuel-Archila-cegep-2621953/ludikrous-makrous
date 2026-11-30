@@ -84,7 +84,7 @@ impl Database {
         }
          */
 
-        println!("oo {}\npp {}", double_hashed_passwd, real_passwd.as_str());
+        //println!("oo {}\npp {}", double_hashed_passwd, real_passwd.as_str());
 
         double_hashed_passwd == real_passwd.as_str()
     }
