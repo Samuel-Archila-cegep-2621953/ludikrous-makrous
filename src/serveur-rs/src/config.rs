@@ -1,10 +1,6 @@
 use std::default::Default;
+use crate::ui::UiMode;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiMode {
-    Gui,
-    Cli
-}
 
 #[derive(Debug)]
 pub struct StaticConfig {

@@ -1,5 +1,6 @@
 use crate::config::*;
 use crate::utils::is_ip_valid;
+use crate::ui::UiMode;
 use std::env::args;
 
 const LONE_PARAMS: &[&str] = &["-g", "--gui", "--no-login", "-n", "--help", "-h", "--legacy-username-bypass"];

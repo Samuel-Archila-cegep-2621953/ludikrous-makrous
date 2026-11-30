@@ -108,6 +108,9 @@ class JoueurClient(ControlleurPremierePersonne):
         })
         """
         #TODO! Convertir en struct
+        print(self.__session)
+        #print(self.__id)
+        #print("adadadad")
         return struct.pack(
                 formats_clients_par_type[TypePaquetClient.MAJ_JOUEUR.value], # FORMAT
                 #NOTE VIEUX TypePaquetClient.MAJ_JOUEUR.value[0],

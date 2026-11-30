@@ -204,6 +204,13 @@ impl eframe::App for ServerGui {
                     .height(plot_heigt)
                     .include_y(0.0)
                     .include_y(100.0)
+                    .allow_drag(false)
+                    .allow_zoom(false)
+                    .allow_scroll(false)
+                    .allow_boxed_zoom(false)
+                    .allow_axis_zoom_drag(false)
+                    .show_x(false)
+                    .show_crosshair(false)
                     .show(ui, |plot_ui| {
                         let points = PlotPoints::new(
                             self.cpu_history
@@ -219,6 +226,13 @@ impl eframe::App for ServerGui {
                     .height(plot_heigt)
                     .include_y(0.0)
                     .include_y(100.0)
+                    .allow_drag(false)
+                    .allow_zoom(false)
+                    .allow_scroll(false)
+                    .allow_boxed_zoom(false)
+                    .allow_axis_zoom_drag(false)
+                    .show_x(false)
+                    .show_crosshair(false)
                     .show(ui, |plot_ui| {
                         let points = PlotPoints::new(
                             self.ram_history

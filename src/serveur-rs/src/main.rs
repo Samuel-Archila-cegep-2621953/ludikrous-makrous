@@ -8,6 +8,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast, mpsc::Receiver}, time::{interval, sleep},
+    task,
 };
 use color_eyre::{Result};
 use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail, eyre};
@@ -107,35 +108,15 @@ async fn main() -> color_eyre::Result<()> {
     
     let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) = broadcast::channel(4);
     
-    //thread::scope(|s| {
-        if STATIC_CONFIG.ui == UiMode::Gui {
-            let options = eframe::NativeOptions {
-                viewport: egui::ViewportBuilder::default()
-                    .with_inner_size([800.0, 600.0])
-                    .with_icon(ServerGui::load_icon()),
-                ..Default::default()
-            };
-                
-            
-            /*
-            let _ = Builder::new().name(String::from("ui loooop"))
-                .spawn_scoped(s, || {
-                });
-                 */
-                    
-            _ = eframe::run_native(
-                &STATIC_CONFIG.server_name.as_str(), 
-                options, 
-                Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone()))))
-            );
-        }
-        //});
 
+        //Sending loop
     tokio::spawn(async move {
         let mut ticker = interval(Duration::from_millis(10));
 
         loop {
+            //ticker.tick().await;
             ticker.tick().await;
+            
 
             let mut collected_player_states = { fast_loop_players_handle.get_player_states() };
 
@@ -187,13 +168,14 @@ async fn main() -> color_eyre::Result<()> {
                     .get_now()
             };
              */
-
+            //println!("STEP 0");
             {
                 obstacles_loop_world
                     .write()
                     .expect("Tried garbage collecting")
                     .garbage_collect();
             }
+           // println!("STEP 1");
             let new_obstacles = {
                 obstacles_loop_world
                     .write()
@@ -201,6 +183,7 @@ async fn main() -> color_eyre::Result<()> {
                     .generate_obstacles()
             };
 
+            //println!("STEP 2");
             {
                 obstacles_loop_new_queue
                     .write()
@@ -211,7 +194,10 @@ async fn main() -> color_eyre::Result<()> {
         }
     });
 
-    while let Ok((stream, peer_addr)) = listener.accept().await
+    //tokio::spawn(async move {
+        
+    /*
+    while let Ok((stream, _)) = listener.accept().await
         && players.total_players() < STATIC_CONFIG.max_players
     {
         let connection_state = Arc::clone(&players);
@@ -221,6 +207,63 @@ async fn main() -> color_eyre::Result<()> {
             tx.clone(),
         ));
     }
+    // });
+    */
+    
+    if STATIC_CONFIG.ui > UiMode::Cli {
+        tokio::spawn(accept_connections(listener, players, tx));
+    } else { // If there is no blocking ui
+        while let Ok((stream, _)) = listener.accept().await
+            && players.total_players() < STATIC_CONFIG.max_players
+        {
+            let connection_state = Arc::clone(&players);
+            tokio::spawn(legacy_handle_connections(
+                stream,
+                connection_state,
+                tx.clone(),
+            ));
+        }
+    }
+    
+    //GUI
+    //thread::scope(|s| {
+        if STATIC_CONFIG.ui == UiMode::Gui {
+            let options = eframe::NativeOptions {
+                viewport: egui::ViewportBuilder::default()
+                    .with_inner_size([800.0, 600.0])
+                    .with_icon(ServerGui::load_icon()),
+                ..Default::default()
+            };
+                
+            
+            /*
+            let _ = Builder::new().name(String::from("ui loooop"))
+                .spawn_scoped(s, || {
+                });
+                 */
+                    
+            _ = eframe::run_native(
+                &STATIC_CONFIG.server_name.as_str(), 
+                options, 
+                Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone()))))
+            );
+        }
+        //});
+    Ok(())
+}
+
+pub async fn accept_connections(listener: TcpListener, player_states: Arc<AbstractPlayerStates>, tx: broadcast::Sender<bytes::Bytes>) -> color_eyre::Result<()> {
+    while let Ok((stream, _)) = listener.accept().await
+        && player_states.total_players() < STATIC_CONFIG.max_players
+    {
+        let connection_state = Arc::clone(&player_states);
+        tokio::spawn(legacy_handle_connections(
+            stream,
+            connection_state,
+            tx.clone(),
+        ));
+    }
+    // });
     Ok(())
 }
 
@@ -259,7 +302,9 @@ pub async fn legacy_handle_connections(
                         
                         let try_id = state.id_map.get(&player_update.crypto_key);
                         if let None = try_id {
-                            println!("Received invalid crypto key");
+                            let err = eyre!("Received invalid crypto key: {:?}", player_update.crypto_key);
+                            //println!("Received invalid crypto key");
+                            eprintln!("{err:?}");
                             disconnect_user(&mut stream).await;
                             return Ok(());
                         }
@@ -287,6 +332,7 @@ pub async fn legacy_handle_connections(
                     }
                     FromClientPacketTypes::Login => {
                         // Login
+                        println!("USER LOGGING IN");
                         let mut login_buf = [0u8; from_client::Login::SIZE as usize];
                         login_buf.copy_from_slice(&buf[..from_client::Login::SIZE as usize]);
                         
@@ -307,6 +353,7 @@ pub async fn legacy_handle_connections(
                         );
                         if let Some(id) = maybe_id {
                             let key = rand::random::<[u8; 32]>();
+                            println!("KEY {:?}", key);
                             let player = AbstractPlayer::new(id, uname_bytes);
                             {
                                 state.players.insert(id, player);
