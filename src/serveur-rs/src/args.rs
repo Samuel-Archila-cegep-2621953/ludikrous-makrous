@@ -39,7 +39,7 @@ pub fn process_args() -> StaticConfig {
     for p in args {
         match p {
             ParamType::Alone(arg) => match arg {
-                "--gui" | "-g" => cfg.ui = true,
+                "--gui" | "-g" => cfg.ui = UiMode::Gui,
                 "--no-login" | "-n" => cfg.nologin = true,
                 "--help" | "-h" => println!("Help Message Yet to be Discovered"),
                 "--legacy-username-bypass" => cfg.legacy_username_bypass = true,

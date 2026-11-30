@@ -1,5 +1,11 @@
 use std::default::Default;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiMode {
+    Gui,
+    Cli
+}
+
 #[derive(Debug)]
 pub struct StaticConfig {
     pub ip: String,
@@ -12,7 +18,7 @@ pub struct StaticConfig {
     json_ping_answer: String,
     pub nologin: bool,
     pub id_allocator_level: u8,
-    pub ui: bool,
+    pub ui: UiMode,
     pub legacy_username_bypass: bool
 }
 
@@ -54,7 +60,7 @@ impl Default for StaticConfig {
             json_ping_answer: String::from("{}"),
             nologin: false,
             id_allocator_level: 0,
-            ui: false,
+            ui: UiMode::Cli,
             legacy_username_bypass: false
         }
     }

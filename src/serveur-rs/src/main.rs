@@ -1,4 +1,5 @@
 use bincode_next::{StaticSize, decode_from_slice, decode_from_slice_static, encode_to_vec};
+use egui::Ui;
 use core::panic::PanicMessage;
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category::Data;
@@ -6,7 +7,7 @@ use std::{
     fs::read, net::SocketAddr, sync::{Arc, LazyLock, Mutex, OnceLock, RwLock}, thread::{self, Builder, JoinHandle, Thread}, time::{Duration, Instant}
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast}, time::{interval, sleep},
+    io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, stream, sync::{RwLock as tokio_RwLock, broadcast, mpsc::Receiver}, time::{interval, sleep},
 };
 use color_eyre::{Result};
 use color_eyre::eyre::{Context, WrapErr, ContextCompat, bail};
@@ -38,12 +39,12 @@ use config::*;
 use packet_types::*;
 mod global_difficulty;
 mod ui;
+use ui::*;
 
 use sha2::{self, Digest, Sha256};
 
 use crate::{
-    args::process_args,
-    world_grid::{WorldGrid, vec_grid::VecGrid},
+    args::process_args, ui::gui::ServerGui, world_grid::{WorldGrid, vec_grid::VecGrid},
 };
 
 const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(1);
@@ -104,9 +105,26 @@ async fn main() -> color_eyre::Result<()> {
     //let obstacles_loop_clock = Arc::clone(&server_time);
     let obstacles_loop_new_queue = Arc::clone(&obstacles_queue);
     
-    thread::scope(|s| {
-        
-    });
+    let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) = broadcast::channel(4);
+    
+    //thread::scope(|s| {
+        if STATIC_CONFIG.ui == UiMode::Gui {
+            let options = eframe::NativeOptions::default();
+                
+            
+            /*
+            let _ = Builder::new().name(String::from("ui loooop"))
+                .spawn_scoped(s, || {
+                });
+                 */
+                    
+            _ = eframe::run_native(
+                &STATIC_CONFIG.server_name.as_str(), 
+                options, 
+                Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone()))))
+            );
+        }
+        //});
 
     tokio::spawn(async move {
         let mut ticker = interval(Duration::from_millis(10));
