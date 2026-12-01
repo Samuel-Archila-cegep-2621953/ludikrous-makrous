@@ -3,6 +3,7 @@ use eframe::egui;
 use eframe::wgpu::wgc::command::PassErrorScope;
 use egui::{Ui, Vec2};
 use egui_plot::{Line, Plot, PlotPoints};
+//use tokio::sync::mpsc;
 
 use crate::abstract_player::*;
 use crate::config::*;
@@ -12,8 +13,9 @@ use std::collections::VecDeque;
 use std::slice::Iter;
 use std::time::{Duration, Instant};
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
-use tokio::sync::broadcast;
-use tokio::sync::oneshot::Receiver;
+//use tokio::sync::broadcast;
+//use tokio::sync::oneshot::Receiver;
+use std::sync::mpsc::{Sender, Receiver};
 
 /*
 #[derive(Debug, Clone)]
@@ -31,7 +33,8 @@ pub struct ServerGui {
     ram_history: VecDeque<(Percentage, f64)>,
     ram_total: GiB,
     players: Vec<(Id, String)>,
-    channel: (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>), //server_name: String,
+    //channel: (Sender<UiMessage>, Receiver<UiMessage>), //server_name: String,
+    receiver: Receiver<UiMessage>,
                                                                              //server_desc: String
 }
 
@@ -42,7 +45,7 @@ impl ServerGui {
     const REPAINT_INTERVAL: Duration = Duration::from_millis(17); // Approx 60hz
 
     //pub fn init(server_name: &str, server_desc: &str, tx: broadcast::Sender<FromUiMessage>, rx: broadcast::Receiver<ToUiMessage>) -> Self {
-    pub fn init(tx: broadcast::Sender<UiMessage>) -> Self {
+    pub fn init(rx: Receiver<UiMessage>) -> Self {
         /*
         let mut sys = System::new_all().expect("Failed to initialize System");
         sys.refresh_cpu_usage();
@@ -78,7 +81,8 @@ impl ServerGui {
             last_poll: Instant::now(),
             tick: 0.0,
             players: Vec::new(),
-            channel: (tx.clone(), tx.subscribe()),
+            //channel: (tx, rx),
+            receiver: rx,
             //server_name: server_name.to_string(),
             //server_desc: server_desc.to_string(),
             cpu_history,
@@ -92,6 +96,14 @@ impl ServerGui {
     fn try_sample(&mut self) {
         if !(self.last_poll.elapsed() >= Self::POLLING_INTERVAL) {
             return;
+        } 
+        
+        //Updating connected players
+        if let Ok(update) = self.receiver.try_recv() {
+            match update {
+                UiMessage::UpdateConnectedPlayers(new_list) => self.players = new_list,
+                _ => {}
+            }
         }
 
         //self.system.refresh_cpu_frequency();
