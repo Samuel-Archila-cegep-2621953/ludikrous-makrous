@@ -9,6 +9,7 @@ use crate::config::*;
 use crate::ui::UiMessage;
 use crate::{STATIC_CONFIG, utils::*};
 use std::collections::VecDeque;
+use std::slice::Iter;
 use std::time::{Duration, Instant};
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use tokio::sync::broadcast;
@@ -51,13 +52,14 @@ impl ServerGui {
 
         let mut sys = System::new_with_specifics(
             RefreshKind::nothing()
-                .with_cpu(CpuRefreshKind::nothing().with_frequency().with_usage())
+                //.with_cpu(CpuRefreshKind::nothing().with_frequency().with_usage())
+                .with_cpu(CpuRefreshKind::nothing().with_usage())
                 .with_memory(MemoryRefreshKind::nothing().with_ram()),
         )
         .expect("Failed to initialize System");
 
         sys.refresh_cpu_usage();
-        sys.refresh_cpu_frequency();
+        //sys.refresh_cpu_frequency();
         sys.refresh_memory();
 
         let total_ram = sys.total_memory() as f64 / B_TO_GB;
@@ -92,7 +94,7 @@ impl ServerGui {
             return;
         }
 
-        self.system.refresh_cpu_frequency();
+        //self.system.refresh_cpu_frequency();
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
         self.last_poll = Instant::now();
@@ -120,6 +122,10 @@ impl ServerGui {
         self.ram_history.push_back((ram_used, self.tick));
     }
 
+    fn fmt_player_list(&self) -> impl Iterator<Item = String> {
+        self.players.iter().map(|(id, nm)| format!("{:9}: {}", id.0, nm))
+    }
+    
     #[inline]
     fn ram_usage_as_percent(&mut self) -> Percentage {
         let used = self.system.used_memory() as f64 / B_TO_GB;
@@ -144,7 +150,8 @@ impl ServerGui {
         self.cpu_history[self.cpu_history.len() - 1].0.0
     }
 
-    fn cpu_freq_now_ghz(&self) -> f64 {
+    fn cpu_freq_now_ghz(&mut self) -> f64 {
+        self.system.refresh_cpu_frequency();
         let mut freqs = Vec::with_capacity(16);
         for cpu in self.system.cpus() {
             let f = cpu.frequency();
@@ -195,68 +202,103 @@ impl eframe::App for ServerGui {
             let left_width = total_width / 3.0;
             let right_width = total_width * (2.0 / 3.0);
             //
-            // left side with sysinfo and players
-            ui.allocate_ui(Vec2::new(left_width, available_size.y), |ui| {
-                let half_height = (available_size.y - spacing.y) / 2.0;
-                let plot_heigt = (half_height - spacing.y) / 2.0;
-                let inner_width = left_width - spacing.y;
-
-                ui.label(format!("CPU Frequency: {:.1} GHz", self.cpu_freq_now_ghz()));
-                ui.label(format!("CPU Usage: {:.1}%", self.cpu_now()));
-                Plot::new("cpu_plot")
-                    .height(plot_heigt)
-                    .include_y(0.0)
-                    .include_y(100.0)
-                    .allow_drag(false)
-                    .allow_zoom(false)
-                    .allow_scroll(false)
-                    .allow_boxed_zoom(false)
-                    .allow_axis_zoom_drag(false)
-                    .show_x(false)
-                    .show_crosshair(false)
-                    .show(ui, |plot_ui| {
-                        let points = PlotPoints::new(
-                            self.cpu_history
-                                .iter()
-                                .map(|pp| Percentage::to_plot_points(pp))
-                                .collect(),
-                        );
-                        plot_ui.line(Line::new("CPU %", points));
+            
+            ui.horizontal(|ui| {
+                // left side with sysinfo and players
+                ui.allocate_ui(Vec2::new(left_width, available_size.y), |ui| {
+                    ui.vertical(|ui| {
+                        ui.heading("System metrics");
+                        //ui.add_space(4.0);
+                        ui.separator();
+                        
+                        let half_height = (available_size.y - spacing.y) / 2.0;
+                        let plot_heigt = (half_height - spacing.y) / 2.0;
+                        let inner_width = left_width - spacing.y;
+        
+                        //ui.label(format!("CPU Frequency: {:.1} GHz", self.cpu_freq_now_ghz()));
+                        ui.label(format!("CPU Usage: {:.1}%", self.cpu_now()));
+                        Plot::new("cpu_plot")
+                            .height(plot_heigt)
+                            .include_y(0.0)
+                            .include_y(100.0)
+                            .allow_drag(false)
+                            .allow_zoom(false)
+                            .allow_scroll(false)
+                            .allow_boxed_zoom(false)
+                            .allow_axis_zoom_drag(false)
+                            .show_x(false)
+                            .show_crosshair(false)
+                            .show(ui, |plot_ui| {
+                                let points = PlotPoints::new(
+                                    self.cpu_history
+                                        .iter()
+                                        .map(|pp| Percentage::to_plot_points(pp))
+                                        .collect(),
+                                );
+                                plot_ui.line(Line::new("CPU %", points));
+                            });
+                        
+                        ui.add_space(5.0);
+        
+                        ui.label(format!(
+                            "RAM Usage: {:.2} / {:.2} GiB",
+                            self.ram_used_gib().to_f64(),
+                            self.ram_total.to_f64()
+                        ));
+                        Plot::new("ram_plot")
+                            .height(plot_heigt)
+                            .include_y(0.0)
+                            .include_y(100.0)
+                            .allow_drag(false)
+                            .allow_zoom(false)
+                            .allow_scroll(false)
+                            .allow_boxed_zoom(false)
+                            .allow_axis_zoom_drag(false)
+                            .show_x(false)
+                            .show_crosshair(false)
+                            .show(ui, |plot_ui| {
+                                let points = PlotPoints::new(
+                                    self.ram_history
+                                        .iter()
+                                        .map(|pp| Percentage::to_plot_points(pp))
+                                        .collect(),
+                                );
+                                plot_ui.line(Line::new("RAM %", points));
+                                //plot_ui.set_plot_bounds_x(0..=inner_width);
+                            });
+                        
+                        ui.allocate_ui(Vec2::new(inner_width, half_height), |ui| {
+                            ui.heading("Players");
+                            ui.separator();
+                            ui.label(format!("Total: {}", self.players.len()));
+                            
+                            egui::ScrollArea::vertical().show(ui, |ui| {
+                                for pp in self.fmt_player_list() {
+                                    ui.label(pp);
+                                }
+                            });
+                        });
                     });
-
-                ui.label(format!(
-                    "RAM Usage: {:.2} / {:.2} GiB",
-                    self.ram_used_gib().to_f64(),
-                    self.ram_total.to_f64()
-                ));
-                Plot::new("ram_plot")
-                    .height(plot_heigt)
-                    .include_y(0.0)
-                    .include_y(100.0)
-                    .allow_drag(false)
-                    .allow_zoom(false)
-                    .allow_scroll(false)
-                    .allow_boxed_zoom(false)
-                    .allow_axis_zoom_drag(false)
-                    .show_x(false)
-                    .show_crosshair(false)
-                    .show(ui, |plot_ui| {
-                        let points = PlotPoints::new(
-                            self.ram_history
-                                .iter()
-                                .map(|pp| Percentage::to_plot_points(pp))
-                                .collect(),
-                        );
-                        plot_ui.line(Line::new("RAM %", points));
-                        //plot_ui.set_plot_bounds_x(0..=inner_width);
+                });
+                
+                const PROMPT_HEIGHT: f32 = 6.0;
+                
+                // right side command prompt
+                ui.allocate_ui(Vec2::new(right_width, available_size.y), |ui| {
+                    let command_prompt_height = available_size.y - PROMPT_HEIGHT;
+                    let terminal_height = available_size.y - command_prompt_height - spacing.y;
+                    
+                    ui.horizontal(|ui| {
+                        ui.monospace("> ");
                     });
+                });
             });
 
             //ui.add_space(10.0); // TODO adjust if necessary
 
-            ui.heading(STATIC_CONFIG.server_name.as_str());
+            //ui.heading(STATIC_CONFIG.server_name.as_str());
 
-            ui.separator();
+            //ui.separator();
         });
     }
 }
