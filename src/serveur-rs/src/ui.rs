@@ -17,7 +17,7 @@ pub enum UiMode {
 
 #[derive(Debug, Clone)]
 pub enum UiMessage {
-    UpdateConnectedPlayers((Id, String)),
+    UpdateConnectedPlayers(Vec<(Id, String)>),
     PipeStdout(String),
 }
 

@@ -1,4 +1,4 @@
-use std::default::Default;
+use std::{default::Default, time::Duration};
 use crate::ui::UiMode;
 
 
@@ -17,6 +17,7 @@ pub struct StaticConfig {
     pub ui: UiMode,
     pub legacy_username_bypass: bool,
     pub requested_help: bool,
+    pub inactivity_threshold: Duration
 }
 
 impl StaticConfig {
@@ -60,6 +61,7 @@ impl Default for StaticConfig {
             ui: UiMode::Cli,
             legacy_username_bypass: false,
             requested_help: false,
+            inactivity_threshold: Duration::from_secs(10),
         }
     }
 }

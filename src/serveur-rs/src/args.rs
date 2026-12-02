@@ -1,11 +1,20 @@
 use color_eyre::eyre::eyre;
 
 use crate::config::*;
-use crate::utils::is_ip_valid;
 use crate::ui::UiMode;
+use crate::utils::is_ip_valid;
 use std::env::args;
+use std::time::Duration;
 
-const LONE_PARAMS: &[&str] = &["-g", "--gui", "--no-login", "-n", "--help", "-h", "--legacy-username-bypass"];
+const LONE_PARAMS: &[&str] = &[
+    "-g",
+    "--gui",
+    "--no-login",
+    "-n",
+    "--help",
+    "-h",
+    "--legacy-username-bypass",
+];
 const SINGLE_ARG_PARAMS: &[&str] = &[
     "--ip",
     "-i",
@@ -20,7 +29,9 @@ const SINGLE_ARG_PARAMS: &[&str] = &[
     "--description",
     "-D",
     "--ui",
-    "-u"
+    "-u",
+    "--inactivity-threshold",
+    "-I",
 ];
 const DOUBLE_ARG_PARAMS: &[&str] = &["--world-size", "-w"];
 
@@ -34,7 +45,7 @@ pub fn process_args() -> StaticConfig {
     /*
     if argv.len() <= 1 {
         return cfg;
-    } 
+    }
     */
 
     let args = group_args(argv);
@@ -55,25 +66,27 @@ pub fn process_args() -> StaticConfig {
                     help_message();
                 }
                 _ => {}
-            }
+            },
             ParamType::SingleArg(p, arg) => match p {
                 "--ip" | "-i" => {
                     if is_ip_valid(arg) {
                         cfg.set_ip(arg)
+                    } else {
+                        eprintln!("{:?}", eyre!("Option 'IP' was not valid"));
                     }
                 }
                 "--port" | "-p" => {
                     let parsed = arg.parse::<u16>();
                     match parsed {
                         Ok(port) => cfg.set_port(port),
-                        Err(_) => {}
+                        Err(_) => eprintln!("{:?}", eyre!("Option 'port' could not be parsed as a u16"))
                     }
                 }
                 "--max-players" | "-m" => {
                     let parsed = arg.parse::<u16>();
                     match parsed {
                         Ok(m) => cfg.set_max_players(m),
-                        Err(_) => {}
+                        Err(_) => eprintln!("{:?}", eyre!("Option 'max-players' could not be parsed as a u16"))
                     }
                 }
                 "--name" | "-N" => {
@@ -81,6 +94,14 @@ pub fn process_args() -> StaticConfig {
                 }
                 "--description" | "-D" => {
                     cfg.server_desc = arg.to_string();
+                }
+                "--inactivity-threshold" | "-I" => {
+                    let dur = arg.parse::<f32>();
+                    if let Ok(dur) = dur && dur >= 0.0 {
+                        cfg.inactivity_threshold = Duration::from_secs_f32(dur);
+                        let err = eyre!("Option 'inactivity-threshold' could not be parsed as a non-negative f32");
+                        eprintln!("{err:?}");
+                    }
                 }
                 _ => {}
             },
@@ -92,6 +113,8 @@ pub fn process_args() -> StaticConfig {
                     if parsed1.is_ok() && parsed2.is_ok() {
                         cfg.set_size_x(parsed1.unwrap());
                         cfg.set_size_y(parsed2.unwrap());
+                    } else {
+                        eprintln!("{:?}", eyre!("Option 'world-size' could not be parsed as a pair of u8"));
                     }
                 }
                 _ => {}
@@ -147,7 +170,7 @@ fn grouped_args_clean(args: Vec<Vec<&str>>) -> Vec<ParamType<'_>> {
         if !v[0].starts_with('-') {
             let err = eyre!("Failed to parse command line arguments");
             eprintln!("{err:?}");
-            
+
             return Vec::new();
         }
         match v.len() {
@@ -168,27 +191,31 @@ enum ParamType<'a> {
 }
 
 fn help_message() {
-    println!(r#"
+    println!(
+        r#"
 A Ludikrous Makrous Server, written in Rust.
 
     Options:
-        -g, --gui:                Shorthand for '--ui gui'. Launches a graphical user interface
-        -n, --no-login:           Disables the login requirement for players
-        -h, --help:               Prints this help message and ends the program if it was the only argument
-        --legacy-username-bypass: allows users with a username u1, u2, u3, ... u2046, u2047 to login unconditionally
-        
-        -i, --ip <ip>:            Sets the server's IP address (default: 127.0.0.1)
-        -p, --port <port>:        Sets the server's port (default: 9004)               
-        -m, --max-players <u16>:  Sets the maximum amount of players that can play at once (default: 4)
-        -c, --config <file>:      Sets the config file that will be used to load the server configuration. 
-                                        If other conflicting command line arguments are passed, the last one
-                                        will take precedence
-        -N, --name <name>:        Sets the server's name that will be seen by the players.(default: Makrouscity)
-        -D --description <desc>:  Sets the server's description that will be seen by the players. 
-                                        (default: "A Ludikrous Makrous Server")
-        -u, --ui <cli/gui/tui>:   Sets the UI mode to use (default: cli)
-        
+        -g, --gui:                        Shorthand for '--ui gui'. Launches a graphical user interface
+        -n, --no-login:                   Disables the login requirement for players
+        -h, --help:                       Prints this help message and ends the program if it was the only argument
+        --legacy-username-bypass:         Allows users with a username u1, u2, u3, ... u2046, u2047 to login unconditionally
+
+        -i, --ip <ip>:                    Sets the server's IP address (default: 127.0.0.1)
+        -p, --port <port>:                Sets the server's port (default: 9004)
+        -m, --max-players <u16>:          Sets the maximum amount of players that can play at once (default: 4)
+        -c, --config <file>:              Sets the config file that will be used to load the server configuration.
+                                              If other conflicting command line arguments are passed, the last one
+                                              will take precedence
+        -N, --name <name>:                Sets the server's name that will be seen by the players.(default: Makrouscity)
+        -D --description <desc>:          Sets the server's description that will be seen by the players.
+                                              (default: "A Ludikrous Makrous Server")
+        -u, --ui <cli/gui/tui>:           Sets the UI mode to use (default: cli)
+        -I, --inactivity-threshold <f32>: Defines the time a player must not have sent packets before he is removed from the
+                                              server and his Id is deallocated.
+
         -w, --world-size <u8 u8>: Sets the world size the server will use (default: 8 by 8)
-        
-"#);    
+
+"#
+    );
 }

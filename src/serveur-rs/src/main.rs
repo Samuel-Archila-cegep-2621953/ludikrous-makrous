@@ -112,16 +112,18 @@ async fn main() -> color_eyre::Result<()> {
     let tx = abstract_world.tx.clone();
 
     let fast_loop_players_handle = Arc::clone(&players);
-    let fast_loop_obstacles_handle = Arc::clone(&world_grid);
+    //let fast_loop_obstacles_handle = Arc::clone(&world_grid);
     let fast_loop_obstacles_queue_handle = Arc::clone(&obstacles_queue);
     let fast_loop_tx_handle = tx.clone();
 
-    let obstacles_loop_world = Arc::clone(&world_grid);
-    //let obstacles_loop_clock = Arc::clone(&server_time);
-    let obstacles_loop_new_queue = Arc::clone(&obstacles_queue);
+    let slow_loop_world = Arc::clone(&world_grid);
+    //let slow_loop_clock = Arc::clone(&server_time);
+    let slow_loop_players_handle = Arc::clone(&players);
+    let slow_loop_new_queue = Arc::clone(&obstacles_queue);
 
-    let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) =
-        broadcast::channel(4);
+    //let (ui_tx, ui_rx): (broadcast::Sender<UiMessage>, broadcast::Receiver<UiMessage>) = broadcast::channel(4);
+
+    let (ui_sender, ui_receiver) = mpsc::channel::<UiMessage>();
 
     //Sending loop
     tokio::spawn(async move {
@@ -175,7 +177,7 @@ async fn main() -> color_eyre::Result<()> {
             ticker.tick().await;
             /*
             let now = {
-                obstacles_loop_world
+                slow_loop_world
                     .read()
                     .expect("Failed getting time in obstacles")
                     .get_now()
@@ -183,14 +185,14 @@ async fn main() -> color_eyre::Result<()> {
              */
             //println!("STEP 0");
             {
-                obstacles_loop_world
+                slow_loop_world
                     .write()
                     .expect("Tried garbage collecting")
                     .garbage_collect();
             }
             // println!("STEP 1");
             let new_obstacles = {
-                obstacles_loop_world
+                slow_loop_world
                     .write()
                     .expect("Poison trying to generate obstacles")
                     .generate_obstacles()
@@ -198,10 +200,44 @@ async fn main() -> color_eyre::Result<()> {
 
             //println!("STEP 2");
             {
-                obstacles_loop_new_queue
+                slow_loop_new_queue
                     .write()
                     .expect("Poison trying to add obstacles to queue")
                     .append(new_obstacles);
+            }
+
+            {
+                // Removing inactive players
+                //slow_loop_players_handle.
+                //let
+                let mut target_ids = Vec::new();
+                {
+                    for pinfo in slow_loop_players_handle.players.iter_mut() {
+                        if pinfo.last_active.elapsed() >= STATIC_CONFIG.inactivity_threshold {
+                            target_ids.push(pinfo.id);
+                        }
+                    }
+                }
+                for id in target_ids {
+                    slow_loop_players_handle.players.remove(&id); // Since its in the list, pretty much guaranteed to succeed
+                    if let Some((_, crypto_key)) =
+                        slow_loop_players_handle.reverse_id_map.remove(&id)
+                    {
+                        slow_loop_players_handle.id_map.remove(&crypto_key);
+                    }
+                }
+                if slow_loop_players_handle.has_changed() {
+                    //println!("Changes detected in players");
+                    *slow_loop_players_handle
+                        .changes
+                        .lock()
+                        .expect("In slow loop, failed to get lock on AbstractPlayerStates.changes") // Only this loop touches AbstractPlayerStates.changes
+                    = slow_loop_players_handle.len() as u16;
+                }
+                _ = ui_sender.send(
+                    UiMessage::UpdateConnectedPlayers(slow_loop_players_handle.pack_for_ui())
+                );
+                //todo!()
             }
             //println!("============================================");
         }
@@ -264,7 +300,7 @@ async fn main() -> color_eyre::Result<()> {
         _ = eframe::run_native(
             &STATIC_CONFIG.server_name.as_str(),
             options,
-            Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_tx.clone())))),
+            Box::new(|_cc| Ok(Box::new(ServerGui::init(ui_receiver)))),
         );
     }
     //});
@@ -408,6 +444,7 @@ async fn legacy_handle_connections(
                             {
                                 state.players.insert(id, player);
                                 state.id_map.insert(key, id);
+                                state.reverse_id_map.insert(id, key);
                             }
 
                             login_success(&mut stream, id, key).await;
