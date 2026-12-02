@@ -58,12 +58,16 @@ use crate::{
 };
 
 const TIME_BEFORE_START_OBSTACLE_GEN: Duration = Duration::from_secs(3);
+const MAX_CRYPTO_KEY_GEN_ATTEMPTS: u16 = 247;
 
 pub static STATIC_CONFIG: LazyLock<StaticConfig> = LazyLock::new(|| process_args());
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
-    color_eyre::install()?;
+    //color_eyre::install()?;
+    color_eyre::config::HookBuilder::default()
+        .display_location_section(cfg!(debug_assertions))
+        .install()?;
     if STATIC_CONFIG.requested_help {
         return Ok(());
     }
@@ -377,7 +381,28 @@ async fn legacy_handle_connections(
                             !STATIC_CONFIG.nologin,
                         );
                         if let Some(id) = maybe_id {
-                            let key = rand::random::<[u8; 32]>();
+                            let key: Option<[u8; 32]> = {
+                                let mut i: u16 = 0;
+                                let key = loop {
+                                    if i == MAX_CRYPTO_KEY_GEN_ATTEMPTS {
+                                        break None;
+                                    }
+                                    let key = rand::random::<[u8; 32]>();
+                                    if state.id_map.contains_key(&key) {
+                                        continue;
+                                    }
+                                    i += 1;
+                                    break Some(key);
+                                };
+                                key
+                            };
+
+                            if let None = key {
+                                login_failure(&mut stream).await;
+                                bail!("User login failed: Crypto key allocation failure");
+                            }
+                            let key = key.unwrap();
+                            
                             println!("KEY {:?}", key);
                             let player = AbstractPlayer::new(id, uname_bytes);
                             {
