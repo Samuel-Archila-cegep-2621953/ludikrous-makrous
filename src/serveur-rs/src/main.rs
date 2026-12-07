@@ -229,11 +229,18 @@ async fn main() -> color_eyre::Result<()> {
                 }
                 if slow_loop_players_handle.has_changed() {
                     //println!("Changes detected in players");
+                    /*
                     *slow_loop_players_handle
                         .changes
                         .lock()
                         .expect("In slow loop, failed to get lock on AbstractPlayerStates.changes") // Only this loop touches AbstractPlayerStates.changes
                     = slow_loop_players_handle.len() as u16;
+                     */
+                    //let changes = *slow_loop_players_handle.changes.compare_exchange();
+                    slow_loop_players_handle.changes.store(
+                        slow_loop_players_handle.len() as u16,
+                        std::sync::atomic::Ordering::Relaxed
+                    );
                 }
                 _ = ui_sender.send(
                     UiMessage::UpdateConnectedPlayers(slow_loop_players_handle.pack_for_ui())

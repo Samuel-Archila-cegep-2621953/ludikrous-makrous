@@ -6,6 +6,7 @@ use dashmap::DashMap;
 use rand::random_range;
 use serde::Serialize;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU16;
 
 #[derive(Copy, Clone, Debug, Serialize, PartialEq, Eq, Hash)]
 pub struct Id(pub u32);
@@ -15,7 +16,8 @@ pub struct AbstractPlayerStates {
     pub players: DashMap<Id, AbstractPlayer>,
     pub id_map: DashMap<[u8; 32], Id>,
     pub reverse_id_map: DashMap<Id, [u8; 32]>,
-    pub changes: Mutex<u16>,
+    //pub changes: Mutex<u16>,
+    pub changes: AtomicU16,
 }
 
 impl AbstractPlayerStates {
@@ -24,7 +26,7 @@ impl AbstractPlayerStates {
             players: DashMap::with_capacity(max_players as usize),
             id_map: DashMap::with_capacity(max_players as usize),
             reverse_id_map: DashMap::with_capacity(max_players as usize),
-            changes: Mutex::new(0),
+            changes: AtomicU16::new(0)
         }
     }
 
@@ -198,11 +200,14 @@ impl AbstractPlayerStates {
     }
 
     pub fn has_changed(&self) -> bool {
+        /*
         self.len() as u16
             != *self
                 .changes
                 .lock()
                 .expect("Failed to get lock on AbstractPlayerStates.changes")
+                 */
+        self.len() as u16 != self.changes.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn pack_for_ui(&self) -> Vec<(Id, String)> {
