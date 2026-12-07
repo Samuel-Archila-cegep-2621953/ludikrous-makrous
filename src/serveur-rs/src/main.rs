@@ -241,13 +241,12 @@ async fn main() -> color_eyre::Result<()> {
                         slow_loop_players_handle.len() as u16,
                         std::sync::atomic::Ordering::Relaxed
                     );
+                    
+                    _ = ui_sender.send(
+                        UiMessage::UpdateConnectedPlayers(slow_loop_players_handle.pack_for_ui())
+                    );
                 }
-                _ = ui_sender.send(
-                    UiMessage::UpdateConnectedPlayers(slow_loop_players_handle.pack_for_ui())
-                );
-                //todo!()
             }
-            //println!("============================================");
         }
     });
 
