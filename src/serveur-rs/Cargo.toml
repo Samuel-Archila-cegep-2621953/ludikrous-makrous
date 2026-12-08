@@ -9,6 +9,7 @@ winres = "0.1.12"
 [dependencies]
 bincode-next = { version = "3.2.0", features = ["static-size", "derive", "zero-copy"] }
 bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["derive"] }
 color-eyre = "0.6.5"
 dashmap = "6.2.1"
 dyn-clone = "1.0.20"
@@ -34,4 +35,3 @@ windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
 [profile.release]
 debug = false
 strip = true
-

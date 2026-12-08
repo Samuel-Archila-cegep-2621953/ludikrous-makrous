@@ -72,24 +72,11 @@ async fn main() -> color_eyre::Result<()> {
     if STATIC_CONFIG.requested_help {
         return Ok(());
     }
-
-    /* */
-    let hashed = &*Sha256::digest(b"\0");
-    //let a = hex::encode(hashed);
-
-    //let CONFIG: Config = process_args();
-    let db = Database::open();
-    //let r = db.user_exists("u2");
-    //let p = db.password_matches("u2", hashed);
-    let a = db.check_user_ok("u2", hashed);
-    //println!("HS1 passwd {:?}", hashed);
-    //println!("HS2 passwd {:?}", hex::encode(Sha256::digest(hashed)));
-    //println!("WARNING! Using legacy username bypass");
-    //println!(" {a}");
-    let dummy = crate::packet_types::from_server::PlayerUpdate::init(Id(6), "mich".as_bytes());
-    let enc = encode_to_vec(dummy, DEFAULT_BINCODE_CFG).unwrap();
-
     let addr = STATIC_CONFIG.addr();
+    
+    let mut cmd = CommandPrompt::new_contained();
+    cmd.parse("echo hello");
+    
 
     let listener = TcpListener::bind(&addr)
         .await
